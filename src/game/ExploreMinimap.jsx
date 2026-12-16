@@ -1,4 +1,5 @@
 import React, { useMemo } from 'react'
+import { findMission } from './expeditions.js'
 import { TRACK, ROAD_WIDTH } from './track.js'
 import { ZONES, RELICS } from './openWorld.js'
 import { WATER_BODIES } from './water.js'
@@ -28,10 +29,11 @@ function StaticLayers() {
 
 /** North-up radar around the player: districts, lakes, roads, relics still to find,
  * patrolling rivals and a pointer to the next undiscovered place. */
-export default function ExploreMinimap({ x = 0, z = 0, yaw = 0, visited = [], collected = [], dots = [] }) {
+export default function ExploreMinimap({ x = 0, z = 0, yaw = 0, visited = [], collected = [], dots = [], mission=null }) {
   const staticLayers = useMemo(() => <StaticLayers />, [])
   const pos = { x, z }
-  const target = nextTarget(pos, visited, collected)
+  const target = nextTarget(pos, visited, collected, mission)
+  const route = findMission(mission?.id)
   const marker = target && mapMarker(pos, target)
   const deg = v => (v * 180 / Math.PI).toFixed(1)
   return <>
@@ -46,6 +48,8 @@ export default function ExploreMinimap({ x = 0, z = 0, yaw = 0, visited = [], co
         </g>
       })}
       {RELICS.filter(r => !collected.includes(r.id)).map(r => <rect key={r.id} x={r.x - 2.6 * S} y={r.z - 2.6 * S} width={5.2 * S} height={5.2 * S} transform={`rotate(45 ${r.x} ${r.z})`} fill="#fff6b0" stroke={r.color} strokeWidth={1.2 * S} />)}
+      {route && <polyline points={[[x,z],...route.gates.slice(mission.gate).map(g=>[g.x,g.z])].map(p=>p.join(',')).join(' ')}
+        stroke="#c8fa58" strokeWidth="4" strokeDasharray="4 6" fill="none" strokeLinecap="round"/>}
       {dots.map(d => <circle key={d.id} cx={d.x} cy={d.z} r={3.4 * S} fill={d.color} stroke="#0b1a1e" strokeWidth={1.2 * S} opacity={d.out ? .35 : 1} />)}
       {marker && (marker.edge
         ? <g transform={`translate(${marker.x.toFixed(1)} ${marker.z.toFixed(1)}) rotate(${deg(target.bearing)})`} data-testid="explore-target-edge">
@@ -58,7 +62,7 @@ export default function ExploreMinimap({ x = 0, z = 0, yaw = 0, visited = [], co
       </g>
     </svg>
     {target && <span className="ex-target" data-testid="explore-target" style={{ '--target': target.color }}>
-      <i aria-hidden="true">{target.icon}</i><b>{target.name}</b><small>{formatDistance(target.distance)}</small>
+      <i aria-hidden="true" style={{transform:'rotate('+deg(target.bearing + yaw)+'deg)'}}>↑</i><b>{target.kind==='relic'?'RELIC':target.name}</b><small>{formatDistance(target.distance)}</small>
     </span>}
   </>
 }

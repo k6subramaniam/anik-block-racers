@@ -3,9 +3,17 @@ import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import { useGLTF } from '@react-three/drei'
 import { Physics, RigidBody, CuboidCollider } from '@react-three/rapier'
 import * as THREE from 'three'
-import { trackBarriers, nearestRoad, ROAD_WIDTH, BOOST_PADS, COINS } from './track.js'
+import { trackBarriers, nearestRoad, ROAD_WIDTH, BOOST_PADS, COINS, PRACTICE_COINS } from './track.js'
+import KartKit from '../progress/KartKit.jsx'
+import {drivingInput,getPreferences} from '../preferences.js'
+import {GhostKart,DriftSparks} from './DrivingFX.jsx'
+import {packGhost,recordPose} from './ghost.js'
 import RaceCircuit from './RaceCircuit.jsx'
 import { advanceKart, initialRaceState, SPAWN, MAX_SPEED } from './simulation.js'
+import { beginMission } from './expeditions.js'
+import { loadPassport, savePassport } from './passport.js'
+import { awardProgress } from '../progress/career.js'
+import ExpeditionMarkers from './ExpeditionMarkers.jsx'
 import { advanceExplore, fastTravel, initialExploreState, LANDMARK_OBSTACLES } from './openWorld.js'
 import { OpenWorldDecor, RelicMarkers } from './OpenWorldDecor.jsx'
 import {makeNpcs, advanceNpcs, applyRamming} from './npcAI.js'
@@ -25,10 +33,10 @@ const ITEM_EVENTS=new Set(['item-pickup','item-turbo','item-shield','rocket-laun
 import {useBattleStore,battleSnapshot} from '../battle/BattleUI.jsx'
 import BattleFX from '../battle/BattleFX.jsx'
 
-const MODEL_URL = 'https://d2ol7oe51mr4n9.cloudfront.net/user_38xFRdnQaeZpG4RsfN9xIl0GlMG/26710d53-03e1-4327-b94a-59f07e46a89f.glb'
+const MODEL_URL = import.meta.env.BASE_URL+'models/valley-63cf1bd3.glb'
 const walls = trackBarriers()
 const boostLocations = BOOST_PADS
-const coinLocations = COINS
+
 // The Higgsfield scene's original two-lane road kit; RaceCircuit draws the six-lane circuit instead.
 const OLD_RACE_KIT = ['TRACK_','PREFAB_coin_','PREFAB_boost_pad_','PREFAB_checkpoint_gate_','PROP_start_','PROP_ANIK_','TRIGGER_']
 
@@ -93,7 +101,7 @@ function liveOrder(player,npcs,finished){
     rivalDots:rivalDots(npcs)}
 }
 function rivalDots(npcs){return npcs.filter(n=>n.kind==='racer').map(n=>({id:n.id,x:n.x,z:n.z,color:n.color,out:n.respawn>0}))}
-function Racer({ battleRef, battleEnabledRef, kart, objects, obstacleIndex, cullRoots, npcRef, villagerRef, playerRef, weatherClockRef, phase, mode, warpRequest, talkRequest, resetToken, inputRef, cameraMode, difficulty='normal', setHud, onEvent, onPhase }) {
+function Racer({ practice, frontRow, ghost, lastCoinTick, battleRef, battleEnabledRef, kart, objects, obstacleIndex, cullRoots, npcRef, villagerRef, playerRef, weatherClockRef, phase, mode, warpRequest, talkRequest, resetToken, inputRef, cameraMode, difficulty='normal', setHud, onEvent, onPhase }) {
   const battleStore=useBattleStore()
   const lastBattleEnabled=useRef(battleStore.enabled)
   const rigid = useRef(null)
@@ -101,7 +109,11 @@ function Racer({ battleRef, battleEnabledRef, kart, objects, obstacleIndex, cull
   const elapsedHudRefresh = useRef(0)
   const cameraTarget = useRef(new THREE.Vector3(SPAWN.x,1.1,SPAWN.z))
   const lastCollisionToast = useRef(-5)
-  const lastCoinTick = useRef(new Map())
+  const samples = useRef([])
+  const replay = useRef('')
+  const mixedRules = useRef(false)
+  const raceId = useRef('')
+  const hudMode = practice ? 'practice' : mode
   const chatter = useRef({state:initialChatter(),clock:0,scan:0})
   const nextCull = useRef(0)
   // Race clock time at which each rival crossed the line for the last time.
@@ -119,23 +131,28 @@ function Racer({ battleRef, battleEnabledRef, kart, objects, obstacleIndex, cull
     setHud(old=>({...old,elapsed:s.elapsed,lap:s.lap,checkpoint:s.checkpoint,coins:s.coins||0}))
   },[phase,setHud,race])
   useLayoutEffect(()=>{
-    battleStore.update(battleSnapshot(battleRef.current,phase,mode))
+    battleStore.update(battleSnapshot(battleRef.current,phase,hudMode))
     if(phase!=='racing'){
       battleRef.current.lastBomb=battleStore.actions.bomb
       battleRef.current.lastMine=battleStore.actions.mine
       battleRef.current.lastItem=battleStore.actions.item||0
     }
-  },[phase,mode,battleStore,battleRef])
+  },[phase,hudMode,battleStore,battleRef])
 
   // A layout effect swaps state, karts and mode in the same commit, so no frame ever
   // simulates explore mode on race karts (or the other way round).
   useLayoutEffect(() => {
-    const fresh = mode==='explore' ? initialExploreState() : initialRaceState()
+    const fresh = mode==='explore' ? {...initialExploreState(),...loadPassport()} : initialRaceState(frontRow)
     race.current = fresh
+    samples.current=[]
+    replay.current=''
+    mixedRules.current=false
+    raceId.current=globalThis.crypto?.randomUUID?.()||Date.now()+'-'+Math.random()
+    recordPose(samples.current,fresh)
     battleRef.current=initialBattle()
     battleStore.actions={bomb:0,mine:0,item:0}
-    battleStore.update(battleSnapshot(battleRef.current,phase,mode))
-    npcRef.current=makeNpcs(mode,DIFFICULTY[difficulty]?.pace??1)
+    battleStore.update(battleSnapshot(battleRef.current,phase,hudMode))
+    npcRef.current=practice?[]:makeNpcs(mode,DIFFICULTY[difficulty]?.pace??1,frontRow)
     rivalFinish.current={}
     finalResults.current=null
     villagerRef.current=makeVillagers()
@@ -143,6 +160,10 @@ function Racer({ battleRef, battleEnabledRef, kart, objects, obstacleIndex, cull
     lastCoinTick.current = new Map()
     chatter.current = {state:initialChatter(),clock:0,scan:0}
     cameraTarget.current.set(fresh.x,1.1,fresh.z)
+    if(mode==='race'){
+      weatherClockRef.current=environmentAt(0)
+      camera.position.set(fresh.x+Math.sin(fresh.yaw)*8,5.85,fresh.z+Math.cos(fresh.yaw)*8)
+    }
     nextCull.current=0
     lastWeather.current=weatherClockRef.current.kind
     if(rigid.current){
@@ -150,12 +171,13 @@ function Racer({ battleRef, battleEnabledRef, kart, objects, obstacleIndex, cull
       rigid.current.setRotation({x:0,y:Math.sin(fresh.yaw/2),z:0,w:Math.cos(fresh.yaw/2)},true)
       rigid.current.setNextKinematicTranslation({x:fresh.x,y:0,z:fresh.z})
     }
-    setHud({ ...fresh, countdown: 3, coins: 0, botsDefeated:0, smashScore:0, rivalKnockouts:0, wildlifeKnockouts:0, rivalsActive:npcRef.current.filter(n=>n.kind==='racer').length, wildlifeActive:mode==='explore'?8:0, position:null, results:null })
-  }, [resetToken, mode, difficulty, setHud])
+    setHud({ ...fresh, countdown: 3, coins: fresh.coins||0, botsDefeated:0, smashScore:0, rivalKnockouts:0, wildlifeKnockouts:0, rivalsActive:npcRef.current.filter(n=>n.kind==='racer').length, wildlifeActive:mode==='explore'?8:0, position:null, results:null })
+  }, [resetToken, mode, difficulty, practice, frontRow, setHud])
 
   useEffect(()=>{
     if(mode!=='explore'||!warpRequest)return
-    const fresh=fastTravel(race.current,warpRequest.zoneId)
+    const arrival=fastTravel(race.current,warpRequest.zoneId)
+    const fresh=warpRequest.missionId ? beginMission(arrival,warpRequest.missionId) : arrival
     race.current=fresh
     if(rigid.current){
       rigid.current.setTranslation({x:fresh.x,y:0,z:fresh.z},true)
@@ -164,11 +186,13 @@ function Racer({ battleRef, battleEnabledRef, kart, objects, obstacleIndex, cull
     }
     cameraTarget.current.set(fresh.x,1.2,fresh.z)
     setHud({...fresh,botsDefeated:fresh.botsDefeated||0,smashScore:fresh.smashScore||0})
-    onEvent('travel',fresh)
+    if(!fresh.mission)onEvent('travel',fresh)
   },[mode,warpRequest,setHud,onEvent])
 
+  const previousTalk=useRef(0)
   useEffect(()=>{
-    if(!talkRequest || mode!=='explore' || phase!=='exploring')return
+    if(!talkRequest || talkRequest===previousTalk.current || mode!=='explore' || phase!=='exploring')return
+    previousTalk.current=talkRequest
     const friend=nearbyVillager(villagerRef.current,race.current,4.25)
     if(!friend)return
     if(Math.abs(race.current.speed)>4.5){
@@ -176,7 +200,7 @@ function Racer({ battleRef, battleEnabledRef, kart, objects, obstacleIndex, cull
       return
     }
     const spoken=talkToVillager(race.current,friend)
-    race.current=spoken.state
+    race.current=spoken.firstMeeting?savePassport(race.current,spoken.state,awardProgress):spoken.state
     setHud(old=>({...old,coins:spoken.state.coins,metVillagers:spoken.state.metVillagers,nearbyVillager:{name:friend.name,role:friend.role}}))
     onEvent('villager-chat',{...spoken.state,villagerName:friend.name,villagerLine:spoken.dialogue?.line,firstMeeting:spoken.firstMeeting})
   },[talkRequest,mode,phase,villagerRef,setHud,onEvent,race])
@@ -186,10 +210,11 @@ function Racer({ battleRef, battleEnabledRef, kart, objects, obstacleIndex, cull
     const smoothDt=Math.min(frameDt,.05)
     let next=race.current
     if(lastBattleEnabled.current!==battleStore.enabled){
+      if(mode==='race' && next.elapsed>0 && phase!=='finished') mixedRules.current=true
       lastBattleEnabled.current=battleStore.enabled;battleRef.current=initialBattle()
       npcRef.current=npcRef.current.map(n=>({...n,blastOffsetX:0,blastOffsetZ:0,blastShield:0}))
     }
-    const battling=battleStore.enabled&&mode==='race'
+    const battling=battleStore.enabled&&mode==='race'&&!practice
     battleEnabledRef.current=battling
     let frameEvent=null
     const chatBumps=[]
@@ -200,14 +225,20 @@ function Racer({ battleRef, battleEnabledRef, kart, objects, obstacleIndex, cull
         remaining-=dt
         const old=next
         const wasRecovering=battling&&battleRef.current.respawn>0
-        const recoveringInput=battling&&(wasRecovering||battleRef.current.stun>0)?{}:inputRef.current
+        const recoveringInput=mode!=='race'||battling&&(wasRecovering||battleRef.current.stun>0)?{}:drivingInput(inputRef.current)
         next=mode==='explore'
           ? advanceExplore(old,inputRef.current,dt,nearbyObstacles(obstacleIndex,old),weatherClockRef.current)
           : wasRecovering?{...old,speed:0,event:null,elapsed:old.elapsed+dt}
-          : advanceKart(old,recoveringInput,dt,objects,weatherClockRef.current)
+          : advanceKart(old,recoveringInput,dt,objects,weatherClockRef.current,getPreferences().assisted)
+        if(practice && next.event==='lap') next={...next,event:'finished',lap:1}
         const oldNpcs=npcRef.current
         const moving=advanceNpcs(oldNpcs,dt,next,mode)
-        if(mode==='explore')villagerRef.current=advanceVillagers(villagerRef.current,dt,next)
+        if(mode==='explore'){
+          if(next.visited!==old.visited||next.collected!==old.collected||next.secrets!==old.secrets||next.medals!==old.medals){
+            next=savePassport(old,next,awardProgress)
+          }
+          villagerRef.current=advanceVillagers(villagerRef.current,dt,next)
+        }
         const impact=(wasRecovering||next.event==='finished')?{player:next,npcs:moving,event:null}:applyRamming(next,moving,dt)
         npcRef.current=impact.npcs
         if(impact.event?.npcKind==='racer')chatBumps.push(impact.event.npcId)
@@ -239,7 +270,7 @@ function Racer({ battleRef, battleEnabledRef, kart, objects, obstacleIndex, cull
           }
         }
         let coins=mode==='race' ? old.coins||0 : next.coins||0
-        for(const coin of (mode==='race'?coinLocations:[])){
+        for(const coin of (mode==='race'?(practice?PRACTICE_COINS:COINS):[])){
           if(!lastCoinTick.current.has(coin.index) && Math.hypot(next.x-coin.x,next.z-coin.z)<1.15){
             lastCoinTick.current.set(coin.index,true)
             coins++
@@ -247,6 +278,14 @@ function Racer({ battleRef, battleEnabledRef, kart, objects, obstacleIndex, cull
           }
         }
         next.coins=coins
+        if(mode==='race') {
+          recordPose(samples.current,next)
+          for(const n of npcRef.current){
+            if(n.kind==='racer' && rivalFinish.current[n.id]==null && rivalProgress(n)>=RACE_DISTANCE){
+              rivalFinish.current[n.id]=next.elapsed
+            }
+          }
+        }
         if(next.event){
           if(next.event==='wall' || next.event==='obstacle'||next.event==='border'){
             if(next.elapsed-lastCollisionToast.current>.9){lastCollisionToast.current=next.elapsed;frameEvent=next.event}
@@ -271,8 +310,8 @@ function Racer({ battleRef, battleEnabledRef, kart, objects, obstacleIndex, cull
         onEvent('weather-change',{...next,weatherLabel:weatherClockRef.current.label})
       }
       if(mode==='race'){
-        for(const n of npcRef.current)if(n.kind==='racer'&&rivalFinish.current[n.id]==null&&rivalProgress(n)>=RACE_DISTANCE)rivalFinish.current[n.id]=next.elapsed
-        if(next.event==='finished'){
+        if(next.event==='finished'&&!finalResults.current){
+          replay.current=packGhost(samples.current,next.elapsed)
           const table=finalStandings(next.elapsed,npcRef.current,rivalFinish.current)
           finalResults.current=table
           onPhase('finished')
@@ -311,15 +350,17 @@ function Racer({ battleRef, battleEnabledRef, kart, objects, obstacleIndex, cull
     }
     cameraTarget.current.lerp(target,1-Math.exp(-7*smoothDt))
     camera.lookAt(cameraTarget.current)
-    const desiredFov=cameraMode==='aerial'?48:Math.min(68,54+Math.abs(next.speed)*.45)
+    const desiredFov=cameraMode==='aerial'?48:getPreferences().reducedMotion?60:Math.min(68,54+Math.abs(next.speed)*.45)
     if(Math.abs(camera.fov-desiredFov)>.12){camera.fov=THREE.MathUtils.lerp(camera.fov,desiredFov,cameraLerp);camera.updateProjectionMatrix()}
     elapsedHudRefresh.current+=frameDt
     if(elapsedHudRefresh.current>.105 || frameEvent){
       elapsedHudRefresh.current=0
-      battleStore.update(battleSnapshot(battleRef.current,phase,mode))
+      battleStore.update(battleSnapshot(battleRef.current,phase,hudMode))
       setHud({
         x:next.x,z:next.z,yaw:next.yaw,
         speed:next.speed,lap:next.lap,checkpoint:next.checkpoint,
+        wrongWay:next.wrongWay>.5,driftCharge:next.driftCharge||0,ghost:replay.current,
+        mixedRules:mixedRules.current,runId:raceId.current,splits:next.splits,
         elapsed:next.elapsed,bestLap:next.bestLap,collisions:next.collisions,
         coins:next.coins||0, boostTimer:next.boostTimer||0,
         botsDefeated:next.botsDefeated||0, smashScore:next.smashScore||0,
@@ -328,7 +369,8 @@ function Racer({ battleRef, battleEnabledRef, kart, objects, obstacleIndex, cull
         wildlifeActive:npcRef.current.filter(n=>n.kind==='animal'&&n.health>0).length,
         zoneName:next.zoneName||'VOXEL VALLEY',
         visited:next.visited||[],collected:next.collected||[],
-        metVillagers:next.metVillagers||[],
+        metVillagers:next.metVillagers||[],secrets:next.secrets,medals:next.medals,
+        mission:next.mission,missionResult:next.missionResult,passportUnavailable:next.passportUnavailable,
         nearbyVillager:mode==='explore'?(()=>{const person=nearbyVillager(villagerRef.current,next);return person?{name:person.name,role:person.role}:null})():null,
         weather:weatherClockRef.current.label,worldTime:weatherClockRef.current.time,
         rain:weatherClockRef.current.rain,snow:weatherClockRef.current.snow,
@@ -343,8 +385,10 @@ function Racer({ battleRef, battleEnabledRef, kart, objects, obstacleIndex, cull
   return <>
     <RigidBody ref={rigid} type="kinematicPosition" colliders={false} position={[SPAWN.x,0,SPAWN.z]} rotation={[0,SPAWN.yaw,0]} ccd canSleep={false}>
       <CuboidCollider args={[.75,.46,1.2]} position={[0,.65,0]} friction={.8} restitution={.15} />
-      <primitive object={kart} />
+      <KartKit model={kart} racerRef={race}/>
     </RigidBody>
+    {mode==='race'&&<DriftSparks playerRef={race}/>}
+    {mode==='race'&&!practice&&ghost?.length>0&&<GhostKart kart={kart} trace={ghost} playerRef={race}/>}
     <TrackFx vehicleRef={race} phase={phase} />
   </>
 }
@@ -355,6 +399,7 @@ function LoadedLevel(props){
   useEffect(()=>()=>voxelStyle.dispose(),[voxelStyle])
   const collidable=useMemo(()=>props.mode==='explore'?[...objects,...LANDMARK_OBSTACLES,...VOXEL_TREE_COLLIDERS]:objects,[props.mode,objects])
   const obstacleIndex=useMemo(()=>buildObstacleIndex(collidable),[collidable])
+  const lastCoinTick=useRef(new Map())
   const npcRef=useRef(makeNpcs(props.mode))
   const villagerRef=useRef(makeVillagers())
   const playerRef=props.environmentPlayerRef
@@ -366,17 +411,18 @@ function LoadedLevel(props){
   useEffect(()=>{props.onReady(true)},[props.onReady])
   return <>
     <primitive object={track} />
-    <RaceCircuit />
+    <RaceCircuit coins={props.practice?PRACTICE_COINS:COINS} spent={props.mode==='race'?lastCoinTick:null} />
     <VoxelLandscape budget={props.budget} />
     <OpenWorldDecor />
     <FrontierWorld playerRef={playerRef} budget={props.budget}/>
     <WaterWorld clockRef={props.weatherClockRef} playerRef={playerRef} phase={props.phase} mode={props.mode}/>
-    <NpcActors key={props.mode} npcRef={npcRef} playerRef={playerRef} kartSource={kart} mode={props.mode} />
+    {!props.practice&&<NpcActors key={props.mode} npcRef={npcRef} playerRef={playerRef} kartSource={kart} mode={props.mode} />}
     {props.mode==='explore' && <VoxelVillagers villagerRef={villagerRef} playerRef={playerRef} mode={props.mode} phase={props.phase} />}
+    {props.mode==='explore' && <ExpeditionMarkers mission={props.mission} secrets={props.secrets}/>}
     {props.mode==='explore' && <RelicMarkers collected={props.hudCollected||[]} />}
     <Physics gravity={[0,0,0]} timeStep={1/60} colliders={false} interpolation={false}>
       <StaticColliders objects={objects} mode={props.mode} />
-      <Racer {...props} battleRef={battleRef} battleEnabledRef={battleEnabledRef} kart={kart} objects={collidable} obstacleIndex={obstacleIndex} cullRoots={cullRoots} npcRef={npcRef} villagerRef={villagerRef} playerRef={playerRef} />
+      <Racer {...props} lastCoinTick={lastCoinTick} battleRef={battleRef} battleEnabledRef={battleEnabledRef} kart={kart} objects={collidable} obstacleIndex={obstacleIndex} cullRoots={cullRoots} npcRef={npcRef} villagerRef={villagerRef} playerRef={playerRef} />
     </Physics>
     <BattleFX battleRef={battleRef} enabledRef={battleEnabledRef} playerRef={playerRef}/>
   </>

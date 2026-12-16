@@ -22,17 +22,21 @@ export function registerBuiltTrack(spec){
   cache.delete('custom')
 }
 export function hasBuiltTrack(){return !!customSpec}
-export function battleTrack(id='blast'){
-  if(cache.has(id))return cache.get(id)
-  const spec=id==='custom'?customSpec:BATTLE_TRACKS.find(t=>t.id===id)
-  if(!spec)throw new RangeError('Unknown battle circuit')
-  const path=[],n=spec.points.length
+export function trackPath(points){
+  const path=[],n=points.length
   for(let i=0;i<n;i++)for(let j=0;j<24;j++){
-    const t=j/24,[a,b,c,d]=[-1,0,1,2].map(k=>spec.points[(i+k+n)%n])
+    const t=j/24,[a,b,c,d]=[-1,0,1,2].map(k=>points[(i+k+n)%n])
     const axis=k=>.5*(2*b[k]+(-a[k]+c[k])*t+(2*a[k]-5*b[k]+4*c[k]-d[k])*t*t+(-a[k]+3*b[k]-3*c[k]+d[k])*t*t*t)
     const ease=t*t*(3-2*t)
     path.push({x:axis(0),z:axis(1),y:(b[2]||0)+((c[2]||0)-(b[2]||0))*ease})
   }
+  return path
+}
+export function battleTrack(id='blast'){
+  if(cache.has(id))return cache.get(id)
+  const spec=id==='custom'?customSpec:BATTLE_TRACKS.find(t=>t.id===id)
+  if(!spec)throw new RangeError('Unknown battle circuit')
+  const path=trackPath(spec.points)
   const arcs=[0]
   for(let i=0;i<path.length;i++){const a=path[i],b=path[(i+1)%path.length];arcs.push(arcs.at(-1)+Math.hypot(b.x-a.x,b.z-a.z))}
   // Every circuit, built-in or player-made, races 50% wider than its authored width.
@@ -54,9 +58,9 @@ export function nearestOnTrack(track,p){
   for(let i=0;i<track.path.length;i++){
     const a=track.path[i],b=track.path[(i+1)%track.path.length],dx=b.x-a.x,dz=b.z-a.z,len2=dx*dx+dz*dz
     const t=clamp(((p.x-a.x)*dx+(p.z-a.z)*dz)/len2,0,1),x=a.x+dx*t,z=a.z+dz*t,y=a.y+(b.y-a.y)*t
-    const distance=Math.hypot(p.x-x,p.z-z),vertical=Number.isFinite(p.y)?Math.abs(p.y-y):0
-    const cost=distance*distance+vertical*vertical*2.8
-    if(cost<bestCost){bestCost=cost;const len=Math.sqrt(len2);best={x,z,y,distance,s:track.arcs[i]+len*t,dx:dx/len,dz:dz/len,grade:(b.y-a.y)/len}}
+    const distance2=(p.x-x)**2+(p.z-z)**2,vertical=Number.isFinite(p.y)?p.y-y:0
+    const cost=distance2+vertical*vertical*2.8
+    if(cost<bestCost){bestCost=cost;const len=Math.sqrt(len2);best={x,z,y,distance:Math.sqrt(distance2),s:track.arcs[i]+len*t,dx:dx/len,dz:dz/len,grade:(b.y-a.y)/len}}
   }
   return best
 }

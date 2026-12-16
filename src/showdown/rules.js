@@ -3,6 +3,7 @@
  * and weather. Local/shared scores are NOT server-verified leaderboard entries.
  */
 import { moveKart } from '../game/simulation.js'
+import { COMBO_TICKS, isWaves, waveAt, waveBots } from './waves.js'
 import { environmentAt } from '../game/environment.js'
 
 export const RULES_VERSION = 2
@@ -11,7 +12,7 @@ export const ROUND_TICKS = 3600
 export const ROUND_SECONDS = 60
 export const LEGACY_BOUNDS = Object.freeze({ minX: -41, maxX: 41, minZ: -41, maxZ: 41 })
 export const BOUNDS = Object.freeze({ minX: -82, maxX: 82, minZ: -82, maxZ: 82 })
-export const rulesVersionFor = code => code?.startsWith('sd1-') ? 1 : 2
+export const rulesVersionFor = code => isWaves(code) ? 3 : code?.startsWith('sd1-') ? 1 : 2
 export const MAX_SCORE = 2_000_000
 const TAU = Math.PI * 2
 const clamp = (n, a, b) => Math.max(a, Math.min(b, n))
@@ -31,9 +32,12 @@ export function dailyChallenge(date = new Date()) {
   if (!Number.isFinite(d.getTime())) throw new RangeError('A valid date is required')
   return `sd2-d${d.toISOString().slice(0, 10).replaceAll('-', '')}`
 }
+export function waveChallenge(date = new Date()) {
+  return 'sw1-c' + hashSeed(dailyChallenge(date)).toString(16).padStart(8,'0')
+}
 export function validChallenge(code) {
   if (typeof code !== 'string' || code.length > 24) return false
-  if (/^sd[12]-c[0-9a-f]{8}$/.test(code)) return true
+  if (isWaves(code) || /^sd[12]-c[0-9a-f]{8}$/.test(code)) return true
   if (!/^sd[12]-d\d{8}$/.test(code)) return false
   const day = code.slice(5), iso = `${day.slice(0,4)}-${day.slice(4,6)}-${day.slice(6)}T00:00:00Z`
   const date = new Date(iso)
@@ -44,6 +48,7 @@ export function newChallenge(entropy) {
   return `sd2-c${n.toString(16).padStart(8,'0')}`
 }
 export function challengeTitle(code) {
+  if (isWaves(code)) return 'Waves · '+code.slice(-8).toUpperCase()
   return /^sd[12]-d/.test(code) ? `Daily · ${code.slice(5,9)}-${code.slice(9,11)}-${code.slice(11,13)} UTC` : `Challenge · ${String(code).slice(-8).toUpperCase()}`
 }
 export function challengeFromSearch(search, fallback = dailyChallenge()) {
@@ -73,20 +78,23 @@ export function makeArena(code) {
   const botHomes = [
     [0,22],[-20,23],[22,22],[-23,0],[23,0],[-22,-23],[22,-22],[0,-27],[-9,-13],[11,13],
   ]
-  if(version===2)botHomes.push([-58,48],[58,48],[-58,-48],[58,-48],[0,-63],[63,0])
+  if(version>=2)botHomes.push([-58,48],[58,48],[-58,-48],[58,-48],[0,-63],[63,0])
   const bots = botHomes.map(([x,z],i) => ({
     id: `bot-${i}`, index: i, color: COLORS[i % COLORS.length],
     homeX: x, homeZ: z, phase: rng() * TAU,
     orbit: i === 0 ? .55 : 1.4 + rng() * 2,
     rate: .35 + rng() * .35, maxHp: 65,
   }))
+  // The warm-up target stays centered and can be smashed in one straight
+  // approach even when the seed rolls slow acceleration in heavy weather.
+  if(version===3){bots[0].maxHp=58;bots[0].orbit=.06}
   const ramps = [
     { id:'north-ramp', x:0, z:6, yaw:0, width:8, length:12, height:2.6 },
     { id:'west-ramp', x:24, z:-14, yaw:Math.PI/2, width:7, length:10, height:3 },
     { id:'south-ramp', x:-16, z:-22, yaw:Math.PI, width:7, length:10, height:2.8 },
   ]
   const boosts = [{id:'boost-0',x:0,z:17}, {id:'boost-1',x:-24,z:-6}, {id:'boost-2',x:25,z:29}]
-  if(version===2){
+  if(version>=2){
     ramps.push({id:'outer-north',x:0,z:-43,yaw:0,width:10,length:16,height:4},
       {id:'outer-east',x:48,z:32,yaw:-Math.PI/2,width:10,length:16,height:4},
       {id:'outer-west',x:-48,z:-32,yaw:Math.PI/2,width:10,length:16,height:4})
@@ -104,12 +112,14 @@ function botPose(def, ticks) {
 }
 export function initialShowdown(code) {
   const arena = makeArena(code)
+  const waves=isWaves(code)
   return {
+    ...(waves ? {wave:1,bossDefeated:false,goldSmashes:0} : {}),
     code, ticks:0, done:false, score:0, combo:1, bestCombo:1, comboUntil:0,
     smashes:0, hits:0, jumps:0, bestAir:0, events:[],
     player:{x:0,y:0,z:33,yaw:0,speed:0,vy:0,collisions:0,boostTimer:0,boostCooldown:0,
       grounded:true,airTime:0,airStartX:0,airStartZ:0,jumpCooldown:0},
-    bots:arena.bots.map(def=>({...def,...botPose(def,0),health:def.maxHp,hitCooldown:0,respawn:0,burst:0})),
+    bots:arena.bots.map(def=>({...def,...(waves?{baseRate:def.rate}:{}),...botPose(def,0),health:def.maxHp,hitCooldown:0,respawn:0,burst:0})),
   }
 }
 export function rampSample(ramp, point) {
@@ -128,7 +138,7 @@ function award(state, kind, base, position, extra={}) {
   let combo = state.combo
   if(kind==='smash'||kind==='land') {
     combo = state.comboUntil>=state.ticks && state.comboUntil>0 ? Math.min(5,combo+1):1
-    state.comboUntil = state.ticks+300
+    state.comboUntil = state.ticks+COMBO_TICKS
   }
   const points = kind==='hit'?base:base*combo
   state.combo=combo;state.bestCombo=Math.max(state.bestCombo,combo)
@@ -181,29 +191,44 @@ export function stepShowdown(previous, input={}, suppliedArena) {
       state.events.push({kind:'boost',tick:ticks,x:p.x,y:p.y,z:p.z,points:0,score:state.score})
     }
   }
-  state.bots=previous.bots.map(n=>{
+  let bots=previous.bots
+  if (state.wave && waveAt(ticks)!==state.wave){
+    state.wave=waveAt(ticks)
+    // Respawn as a fresh wave. Move both ends of each swept collision to the
+    // new orbit so switching bot types cannot sweep across the player's path.
+    bots=waveBots(bots,state.wave).map(bot=>({...bot,...botPose(bot,ticks-1)}))
+    state.events.push({kind:'wave',tick:ticks,wave:state.wave})
+  }
+  state.bots=bots.map(n=>{
     const burst=Math.max(0,n.burst-STEP), hitCooldown=Math.max(0,n.hitCooldown-STEP)
+    if(n.boss && state.bossDefeated)return {...n,burst}
     if(n.respawn>0){
       const respawn=Math.max(0,n.respawn-STEP)
       if(respawn>0)return {...n,respawn,burst,hitCooldown}
       return {...n,...botPose(n,ticks),respawn:0,burst:0,health:n.maxHp,hitCooldown:1.2}
     }
     let bot={...n,...botPose(n,ticks),burst,hitCooldown}
-    if(p.y>2.25 || hitCooldown>0 || p.speed<6.5)return bot
+    if(p.y>(bot.boss?4:2.25) || hitCooldown>0 || p.speed<6.5)return bot
     const relativeOld={x:before.x-n.x,z:before.z-n.z}
     const relativeNow={x:p.x-bot.x,z:p.z-bot.z}
     const contact=segmentDistance(relativeOld,relativeNow,{x:0,z:0})
-    if(contact.distance>1.85)return bot
+    if(contact.distance>(bot.boss?2.9:1.85))return bot
     const dx=n.x-before.x,dz=n.z-before.z,len=Math.hypot(dx,dz)
     const closing=len>.001?((-Math.sin(p.yaw)*dx-Math.cos(p.yaw)*dz)/len)*p.speed:p.speed
     if(closing<4.5)return bot
-    const damage=Math.min(100,Math.max(18,Math.round(closing*5.4)))
+    const damage=bot.boss&&p.boostTimer>0&&closing>=24
+      ? bot.maxHp : Math.min(100,Math.max(18,Math.round(closing*5.4)))
     bot.health=Math.max(0,bot.health-damage);bot.hitCooldown=.85
     state.hits++;p.speed*=bot.health===0?.86:.7
+    const contactInfo = {id:bot.id, damage}
+    if(bot.boss) contactInfo.boss=true
+    if(bot.gold) contactInfo.gold=true
     if(bot.health===0){
       bot.respawn=5;bot.burst=.8;state.smashes++
-      award(state,'smash',200,bot,{id:bot.id,damage})
-    }else award(state,'hit',20,bot,{id:bot.id,damage})
+      if(bot.boss) state.bossDefeated=true
+      if(bot.gold) state.goldSmashes++
+      award(state,'smash',bot.boss?1500:bot.gold?500:200,bot,contactInfo)
+    }else award(state,'hit',20,bot,contactInfo)
     return bot
   })
   state.player=p
@@ -212,6 +237,6 @@ export function stepShowdown(previous, input={}, suppliedArena) {
 }
 export function resultFor(state) {
   if(!state.done || state.ticks!==ROUND_TICKS)throw new Error('Only a finished 60-second run can be saved')
-  return {code:state.code,rulesVersion:rulesVersionFor(state.code),score:state.score,smashes:state.smashes,
+  return {...(state.wave ? {bossDefeated:state.bossDefeated,goldSmashes:state.goldSmashes} : {}),code:state.code,rulesVersion:rulesVersionFor(state.code),score:state.score,smashes:state.smashes,
     jumps:state.jumps,bestCombo:state.bestCombo,bestAir:Math.round(state.bestAir*100)/100,ticks:state.ticks}
 }

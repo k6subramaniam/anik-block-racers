@@ -3,7 +3,12 @@ import {createP2P} from './p2p.js'
 export default function Multiplayer({networkRef,onConnected,onPacket,onClose}){
  const [role,setRole]=useState(''),[step,setStep]=useState('choose'),[signal,setSignal]=useState(''),[incoming,setIncoming]=useState(''),[status,setStatus]=useState('')
  const controller=useRef(null)
- useEffect(()=>()=>{if(!controller.current?.connected)controller.current?.close()},[])
+ useEffect(()=>()=>{
+  if(!controller.current?.connected){
+   controller.current?.close()
+   if(networkRef.current===controller.current)networkRef.current=null
+  }
+ },[networkRef])
  const changed=s=>{setStatus(s);if(s==='connected')onConnected(controller.current);if(['disconnected','failed','connection-error'].includes(s))onPacket({type:'disconnect',v:1})}
  const init=async r=>{
   controller.current?.close();controller.current=null;setRole(r);setStatus('Preparing browser connection…');setSignal('');setIncoming('')

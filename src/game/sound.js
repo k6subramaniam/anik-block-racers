@@ -149,7 +149,7 @@ export function createSoundEngine(baseUrl = '/') {
     osc.frequency.value = 48; sub.frequency.value = 24
     filter.type = 'lowpass'; filter.frequency.value = 380; filter.Q.value = 4
     gain.gain.value = 0
-    osc.connect(filter); sub.connect(filter); filter.connect(gain).connect(sfxBus)
+    osc.connect(filter); sub.connect(filter); filter.connect(gain).connect(master)
     osc.start(); sub.start()
     engine = { osc, sub, filter, gain }
   }
@@ -241,7 +241,7 @@ export function createSoundEngine(baseUrl = '/') {
       engine.osc.frequency.setTargetAtTime(p.frequency, t, 0.08)
       engine.sub.frequency.setTargetAtTime(p.frequency / 2, t, 0.08)
       engine.filter.frequency.setTargetAtTime(p.cutoff, t, 0.08)
-      engine.gain.gain.setTargetAtTime(running && sfxOn ? p.gain : 0, t, running ? 0.08 : 0.04)
+      engine.gain.gain.setTargetAtTime(running ? p.gain : 0, t, running ? 0.08 : 0.04)
     },
     setSfxEnabled(value) {
       sfxOn = value
@@ -264,6 +264,13 @@ export function createSoundEngine(baseUrl = '/') {
       musicIntense = intense
       applyMusicGain()
       updateMusic()
+    },
+    dispose() {
+      musicActive = false
+      stopMusic()
+      if (engine) {engine.osc.stop(); engine.sub.stop(); engine = null}
+      master?.disconnect()
+      master = null
     },
     suspend() { ctx?.suspend?.().catch(() => {}) },
     resume() { if (ctx?.state === 'suspended') ctx.resume().catch(() => {}) },

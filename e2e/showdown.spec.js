@@ -60,7 +60,7 @@ test('touch release, background pause, compact layouts and original modes',async
  await page.getByTestId('sd-start').click();await expect(page.getByTestId('sd-touch-forward')).toBeVisible({timeout:15_000})
  await page.getByTestId('sd-touch-forward').dispatchEvent('pointerdown',{pointerId:11,pointerType:'touch'})
  await page.getByTestId('sd-touch-left').dispatchEvent('pointerdown',{pointerId:12,pointerType:'touch'})
- await page.waitForTimeout(1200)
+ await expect(page.getByTestId('showdown-game')).toHaveAttribute('data-phase','running',{timeout:15000})
  await expect(page.getByTestId('sd-touch-forward')).toHaveAttribute('data-held','yes')
  await page.getByTestId('sd-touch-forward').dispatchEvent('pointercancel',{pointerId:11})
  await page.getByTestId('sd-touch-left').dispatchEvent('pointercancel',{pointerId:12})
@@ -92,13 +92,39 @@ test('daily seed, invalid link handling, local stats opt-in and offline launch',
  const opt=page.getByLabel('Save local play statistics');await expect(opt).not.toBeChecked();await opt.check()
  await page.getByRole('button',{name:'Close leaderboard'}).click()
  await page.getByTestId('sd-start').click();await expect(page.getByTestId('sd-touch-forward')).toBeVisible({timeout:15_000})
+ await expect(page.getByTestId('showdown-game')).toHaveAttribute('data-phase','running',{timeout:15000})
  expect(await page.evaluate(()=>JSON.parse(localStorage.getItem('anik-showdown-local-events-v1')).some(x=>x.event==='challenge_start'))).toBeTruthy()
  await page.getByTestId('sd-pause').click()
  await page.evaluate(()=>navigator.serviceWorker.ready)
  await page.waitForFunction(async()=>{
-   const keys=await caches.keys();for(const k of keys){if(k.startsWith('anik-block-racers-model-')){const cache=await caches.open(k);if((await cache.keys()).length)return true}}return false
+   for(const key of await caches.keys()){
+     if(!key.startsWith('anik-block-racers-shell-'))continue
+     const cache=await caches.open(key)
+     const model=await cache.match(new URL('models/valley-63cf1bd3.glb',location.href))
+     if(model?.ok&&(await model.arrayBuffer()).byteLength>100000)return true
+   }
+   return false
  },null,{timeout:30_000})
  await context.setOffline(true);await page.reload({waitUntil:'domcontentloaded'});await expect(page.getByTestId('sd-start')).toBeEnabled({timeout:30_000})
  await snap(page,info,'08-offline-lobby');await context.setOffline(false)
  expect(errors).toEqual([])
+})
+
+test('Waves starts from held GAS and tracks its opening combo',async({page})=>{
+ await open(page,`?challenge=${CODE}`)
+ await page.getByTestId('sd-waves').click()
+ await expect(page.getByTestId('sd-waves')).toHaveAttribute('aria-pressed','true')
+ await expect(page).toHaveURL(/challenge=sw1-c[0-9a-f]{8}/)
+ await page.getByTestId('sd-start').click()
+ const gas=page.getByTestId('sd-touch-forward')
+ await gas.dispatchEvent('pointerdown',{pointerId:7,pointerType:'touch'})
+ await expect(page.getByTestId('showdown-game')).toHaveAttribute('data-phase','countdown')
+ await expect(page.getByTestId('sd-guide')).toContainText('Warm up',{timeout:15000})
+ await expect(page.getByTestId('sd-combo-time')).toHaveText(/[0-5]\.\ds/,{timeout:15000})
+ await expect(page.getByTestId('sd-score')).not.toHaveText('0')
+ await gas.dispatchEvent('pointercancel',{pointerId:7,pointerType:'touch'})
+ await page.getByTestId('sd-pause').click()
+ const combo=await page.getByTestId('sd-combo-time').innerText()
+ await page.waitForTimeout(500)
+ await expect(page.getByTestId('sd-combo-time')).toHaveText(combo)
 })

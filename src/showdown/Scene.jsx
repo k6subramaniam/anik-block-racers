@@ -6,14 +6,17 @@ import {createPixelTexture,voxelizeSceneMaterials} from '../game/VoxelVisuals.js
 import {WeatherParticles} from '../game/WorldAtmosphere.jsx'
 import {STEP,stepShowdown,showdownWeather} from './rules.js'
 import {recordReplay,sampleReplay} from './replay.js'
-const MODEL='https://d2ol7oe51mr4n9.cloudfront.net/user_38xFRdnQaeZpG4RsfN9xIl0GlMG/26710d53-03e1-4327-b94a-59f07e46a89f.glb'
+import {comboRemaining, targetCue} from './waves.js'
+import {drivingInput, getPreferences} from '../preferences.js'
+import KartKit from '../progress/KartKit.jsx'
+const MODEL=import.meta.env.BASE_URL+'models/valley-63cf1bd3.glb'
 
 function Cube({at,size,color,map,...props}){
   return <mesh position={at} {...props}><boxGeometry args={size}/><meshStandardMaterial color={color} map={map} roughness={.86} flatShading/></mesh>
 }
 function BlockBatch({items,color}){
   const ref=useRef()
-  useEffect(()=>{
+  useLayoutEffect(()=>{
     const obj=new THREE.Object3D()
     for(let i=0;i<items.length;i++){
       const t=items[i];obj.position.set(t.x,t.y,t.z);obj.scale.set(t.w,t.h,t.d);obj.updateMatrix()
@@ -84,43 +87,52 @@ function Arena({arena}){
     <Cube at={[12,7,-half-6]} size={[.6,14,.6]} color="#c8fa58"/>
   </group>
 }
-const BOT_SKIN=['#f2c79b','#c68863','#8d5524','#ffdbac','#6b4226','#e8b08a']
-const BOT_HAIR=['#20222a','#4a2f1d','#8a5a2b','#c9a227','#b03a2e','#5b5f6a']
-const BOT_PANTS=['#2e4057','#4a4e57','#6b5136','#374f35','#572e3a','#54486b']
-/** The smash targets are people now, not robots: same shirt colour, footprint and
- * health bar as the old bots (gameplay is untouched), but with skin, hair, a face,
- * arms and legs. Limbs hang from named pivot groups so the render loop can swing
- * them into a walk cycle while the bot orbits its home. */
+// Batch each articulated part. The face, antenna, plating and boots use
+// a handful of draw calls even with a full field of animated robots.
+const STEEL='#354d68', GLASS='#071628', GLOW='#9cffff'
+function blocks(parts) {
+  return parts.map(([x,y,z,w,h,d,color])=>({x,y,z,w,h,d,color}))
+}
+const legParts=blocks([[0,-.36,0,.32,.72,.38,STEEL],[0,-.75,-.07,.4,.22,.58,GLASS],[0,-.56,-.19,.31,.1,.04,GLOW]])
+const armParts=blocks([[0,-.38,0,.28,.78,.31,STEEL],[0,-.64,-.04,.37,.39,.44,GLASS],[0,-.52,-.27,.26,.08,.03,GLOW]])
+const shellParts=blocks([
+  [0,.88,0,.86,.28,.56,GLASS], [0,1.39,0,1.05,.84,.71,'#ffffff'],
+  [0,1.43,-.37,.58,.38,.04,GLASS], [0,1.43,-.4,.27,.23,.05,GLOW],
+  [0,1.4,.39,.71,.57,.18,STEEL], [0,1.44,.49,.44,.12,.04,GLOW],
+  [0,1.87,0,.47,.32,.45,STEEL], [0,2.29,0,1.29,.8,.87,'#ffffff'],
+  [0,2.27,-.45,1.14,.55,.09,GLASS], [0,2.13,-.51,.32,.045,.03,GLOW],
+  [0,2.85,0,.07,.37,.07,STEEL], [0,3.06,0,.19,.19,.19,GLOW],
+  ...[-1,1].flatMap(s=>[[s*.25,2.33,-.51,.14,.19,.03,GLOW],[s*.68,2.29,0,.14,.42,.42,STEEL]])
+])
+const crownParts=blocks([[0,2.8,0,1.4,.27,.9,'#f6a024'],...[-1,0,1].map(s=>[s*.55,3,0,.24,.37,.87,'#ffec6b'])])
 function Robot({def,rootRef,burstRef}){
-  const skin=BOT_SKIN[def.index%BOT_SKIN.length],hair=BOT_HAIR[def.index%BOT_HAIR.length],pants=BOT_PANTS[def.index%BOT_PANTS.length]
   return <>
     <group ref={rootRef} name={`SHOWDOWN_${def.id}`}>
       <group name="body">
-        {[-1,1].map(s=><group key={`leg${s}`} name={s<0?'legL':'legR'} position={[s*.22,.98,0]}>
-          <Cube at={[0,-.42,0]} size={[.34,.84,.4]} color={pants}/>
-          <Cube at={[0,-.88,-.06]} size={[.38,.16,.58]} color="#26303a"/>
+        {[-1,1].map(s=><group key={s}>
+          <group name={s<0?'legL':'legR'} position={[s*.24,.88,0]}><BlockBatch items={legParts}/></group>
+          <group name={s<0?'armL':'armR'} position={[s*.69,1.73,0]}><BlockBatch items={armParts}/></group>
         </group>)}
-        <Cube at={[0,1.44,0]} size={[.95,.92,.55]} color={def.color}/>
-        <Cube at={[0,1.02,0]} size={[.97,.13,.57]} color="#26303a"/>
-        {[-1,1].map(s=><group key={`arm${s}`} name={s<0?'armL':'armR'} position={[s*.64,1.84,0]}>
-          <Cube at={[0,-.33,0]} size={[.3,.7,.35]} color={def.color}/>
-          <Cube at={[0,-.79,0]} size={[.3,.22,.35]} color={skin}/>
-        </group>)}
-        <group name="head" position={[0,1.92,0]}>
-          <Cube at={[0,.4,0]} size={[.78,.76,.72]} color={skin}/>
-          <Cube at={[0,.83,0]} size={[.84,.2,.78]} color={hair}/>
-          <Cube at={[0,.58,.33]} size={[.84,.55,.14]} color={hair}/>
-          {[-1,1].map(s=><Cube key={`eye${s}`} at={[s*.18,.44,-.37]} size={[.09,.15,.03]} color="#1c2530"/>)}
-          <Cube at={[0,.2,-.37]} size={[.3,.05,.03]} color="#7a4636"/>
-        </group>
+        <group name="shell"><BlockBatch items={shellParts}/></group>
+        <group name="crown" visible={false}><BlockBatch items={crownParts}/></group>
       </group>
-      <group name="bar" position={[0,3.1,0]}>
+      <group name="bar" position={[0,3.47,0]}>
         <Cube at={[0,0,0]} size={[1.65,.18,.08]} color="#172c36"/>
         <mesh name="fill" position={[0,0,.05]}><boxGeometry args={[1.55,.1,.06]}/><meshBasicMaterial color="#c8fa58"/></mesh>
       </group>
+      <mesh rotation={[-Math.PI/2,0,0]} position={[0,.02,0]}>
+        <circleGeometry args={[.8,8]}/><meshBasicMaterial transparent opacity={.28} depthWrite={false} color="#0b1625"/>
+      </mesh>
     </group>
     <group ref={burstRef} visible={false}>{Array.from({length:8},(_,i)=><Cube key={i} at={[0,1,0]} size={[.42,.42,.42]} color={i%2?def.color:'#f5e998'}/>)}</group>
   </>
+}
+
+function gameHud(engine, env, cue) {
+  const s=engine.state
+  return {remaining:Math.max(0,60-s.ticks/60),score:s.score,combo:s.combo,comboTicks:comboRemaining(s),cue,
+    bestCombo:s.bestCombo,smashes:s.smashes,jumps:s.jumps,speed:s.player.speed,boosting:s.player.boostTimer>0,
+    wave:s.wave,bossHp:s.wave===3?s.bots.find(n=>n.boss)?.health:null,weather:env.label,notice:engine.notice}
 }
 function PlayField({engineRef,inputRef,phase,arena,budget,onReady,onHud,onFinish,onReplayEnd,cameraMode}){
   const gltf=useGLTF(MODEL)
@@ -131,26 +143,30 @@ function PlayField({engineRef,inputRef,phase,arena,budget,onReady,onHud,onFinish
     return {model,resources:voxelizeSceneMaterials(model)}
   },[gltf.scene])
   useEffect(()=>{onReady(true);return()=>kart.resources.dispose()},[kart,onReady])
-  const kartRoot=useRef(),robots=useRef({}),bursts=useRef({}),hudTime=useRef(0),sun=useRef()
+  const pointer=useRef(),targetRing=useRef(),kartRoot=useRef(),robots=useRef({}),bursts=useRef({}),hudTime=useRef(0),sun=useRef()
   const botDefs=useMemo(()=>new Map(arena.bots.map(d=>[d.id,d])),[arena])
   const envRef=useRef(showdownWeather(arena,0)),playerRef=useRef(engineRef.current.state.player)
   const scratch=useMemo(()=>({target:new THREE.Vector3(),position:new THREE.Vector3(),sky:new THREE.Color(),overcast:new THREE.Color('#68818c')}),[])
   useLayoutEffect(()=>{
     if(phase!=='paused')return
     const engine=engineRef.current,s=engine.state,env=showdownWeather(engine.arena,s.ticks)
-    onHud({remaining:Math.max(0,60-s.ticks/60),score:s.score,combo:s.combo,
-      bestCombo:s.bestCombo,smashes:s.smashes,jumps:s.jumps,speed:s.player.speed,
-      weather:env.label,notice:engine.notice})
+    onHud(gameHud(engine,env,targetCue(s,engine.arena)))
     hudTime.current=0
   },[phase,onHud,engineRef])
   useFrame(({camera,scene},rawDt)=>{
     const engine=engineRef.current,dt=Math.min(.25,Math.max(0,rawDt))
     if(phase==='running'&&!engine.state.done){
+      const drive=drivingInput(inputRef.current)
       engine.accumulator+=dt
       while(engine.accumulator>=STEP&&!engine.state.done){
-        engine.state=stepShowdown(engine.state,inputRef.current,engine.arena)
+        engine.state=stepShowdown(engine.state,drive,engine.arena)
         recordReplay(engine.replay,engine.state)
-        for(const event of engine.state.events)engine.notice={...event,at:performance.now()}
+        for(const event of engine.state.events){
+          const now=performance.now()
+          // A boost pad immediately after a smash should not erase its points.
+          if(!event.points && engine.notice?.points && now-engine.notice.at<800)continue
+          engine.notice={...event,at:now}
+        }
         engine.accumulator-=STEP
       }
     }
@@ -171,22 +187,51 @@ function PlayField({engineRef,inputRef,phase,arena,budget,onReady,onHud,onFinish
       kartRoot.current.position.set(p.x,p.y,p.z)
       kartRoot.current.rotation.set(p.grounded?0:Math.max(-.22,Math.min(.28,p.vy*.025)),p.yaw,0,'YXZ')
     }
+    const reduced=getPreferences().reducedMotion
+    const cue=phase==='running'?targetCue(state,engine.arena):null
+    if(pointer.current&&targetRing.current){
+      pointer.current.visible=!!cue
+      targetRing.current.visible=!!cue&&cue.kind!=='Ramp'
+      if(cue){
+        pointer.current.position.set(cue.x, cue.y+.25+(reduced?0:Math.sin(state.ticks*.09)*.22), cue.z)
+        pointer.current.material.color.set(cue.kind==='Boss'?'#ff7059':cue.kind==='Gold'?'#ffdf3d':'#c8fa58')
+        targetRing.current.material.color.copy(pointer.current.material.color)
+        targetRing.current.position.set(cue.x,.03,cue.z)
+        targetRing.current.scale.setScalar(cue.kind==='Boss'?1.7:1)
+      }
+    }
     for(const n of state.bots){
       const root=robots.current[n.id],burst=bursts.current[n.id]
       if(root){
-        root.visible=n.health>0&&n.respawn<=0;root.position.set(n.x,0,n.z);root.rotation.y=n.yaw
+        root.visible=n.health>0&&n.respawn<=0;root.position.set(n.x,0,n.z)
+        const facing = n.boss || n.id==='bot-0' ? Math.atan2(n.x-p.x,n.z-p.z) : n.yaw
+        root.rotation.y=facing
         const def=botDefs.get(n.id)
-        const walk=Math.sin((state.ticks??state.tick??0)*STEP*(5+(def?.rate??.5)*6)+(def?.phase??0)*3)
+        if(!root.visible && !n.burst && !burst?.visible)continue
+        const walk=reduced?0:Math.sin((state.ticks??state.tick??0)*STEP*(5+(def?.rate??.5)*6)+(def?.phase??0)*3)
         const legL=root.getObjectByName('legL'),legR=root.getObjectByName('legR'),armL=root.getObjectByName('armL'),armR=root.getObjectByName('armR'),body=root.getObjectByName('body')
         if(legL&&legR){legL.rotation.x=walk*.55;legR.rotation.x=-walk*.55}
         if(armL&&armR){armL.rotation.x=-walk*.45;armR.rotation.x=walk*.45}
-        if(body)body.position.y=Math.abs(walk)*.06
+        if(body){
+          body.position.y=Math.abs(walk)*.06
+          body.rotation.z=reduced?0:Math.max(0,(n.hitCooldown||0)-.6)*.55
+        }
+        const style=n.boss?'boss':n.gold?'gold':'base'
+        if(root.userData.style!==style){
+          root.userData.style=style
+          root.scale.setScalar(n.boss?2:n.gold?1.13:1)
+          root.getObjectByName('crown').visible=!!(n.gold||n.boss)
+          const shell=root.getObjectByName('shell').children[0]
+          const paint=new THREE.Color(n.boss?'#ff503d':n.gold?'#ffda4f':def.color)
+          shellParts.forEach((part,i)=>{if(part.color==='#ffffff')shell.setColorAt(i,paint)})
+          shell.instanceColor.needsUpdate=true
+        }
         const bar=root.getObjectByName('bar'),fill=root.getObjectByName('fill')
-        if(bar)bar.rotation.y=camera.rotation.y-n.yaw
-        if(fill){const ratio=Math.max(.01,n.health/65);fill.scale.x=ratio;fill.position.x=-(1-ratio)*.77}
+        if(bar)bar.rotation.y=Math.atan2(camera.position.x-n.x,camera.position.z-n.z)-facing
+        if(fill){const ratio=Math.max(.01,n.health/(n.maxHp||65));fill.scale.x=ratio;fill.position.x=-(1-ratio)*.77}
       }
       if(burst){
-        burst.visible=n.burst>0
+        burst.visible=!reduced&&n.burst>0
         if(burst.visible){
           const progress=1-n.burst/.8;burst.position.set(n.x,0,n.z)
           burst.children.forEach((bit,i)=>{const a=i*Math.PI/4;bit.position.set(Math.cos(a)*(progress*4+.2),1+Math.sin(progress*Math.PI)*3.5+(i%2)*progress,Math.sin(a)*(progress*4+.2));bit.rotation.set(a+progress*4,progress*3,a);bit.scale.setScalar(Math.max(.05,1-progress))})
@@ -206,9 +251,7 @@ function PlayField({engineRef,inputRef,phase,arena,budget,onReady,onHud,onFinish
     hudTime.current+=dt
     if(hudTime.current>.1){
       hudTime.current=0
-      onHud({remaining:Math.max(0,60-engine.state.ticks/60),score:engine.state.score,combo:engine.state.combo,
-        bestCombo:engine.state.bestCombo,smashes:engine.state.smashes,jumps:engine.state.jumps,speed:p.speed,
-        weather:env.label,notice:engine.notice})
+      if(phase==='running')onHud(gameHud(engine,env,cue))
     }
   })
   useFrame(({gl,scene,camera})=>{
@@ -226,7 +269,13 @@ function PlayField({engineRef,inputRef,phase,arena,budget,onReady,onHud,onFinish
     <ambientLight intensity={1.25}/><hemisphereLight args={['#e1f5fa','#5c7451',.9]}/>
     <directionalLight ref={sun} position={[-15,36,22]} intensity={2.1} castShadow={budget.shadows} shadow-mapSize={[512,512]} shadow-camera-left={-45} shadow-camera-right={45} shadow-camera-top={45} shadow-camera-bottom={-45}/>
     <Arena arena={arena}/>
-    <group ref={kartRoot}><primitive object={kart.model} dispose={null}/></group>
+    <group ref={kartRoot}><KartKit model={kart.model} racerRef={playerRef}/></group>
+    <mesh ref={targetRing} visible={false} rotation={[-Math.PI/2,0,0]}>
+      <ringGeometry args={[1.18,1.4,12]}/><meshBasicMaterial color="#c8fa58"/>
+    </mesh>
+    <mesh ref={pointer} visible={false} rotation={[0,Math.PI/4,Math.PI]}>
+      <coneGeometry args={[.65,.96,4]}/><meshBasicMaterial color="#c8fa58"/>
+    </mesh>
     {arena.bots.map(def=><Robot key={def.id} def={def} rootRef={node=>{robots.current[def.id]=node}} burstRef={node=>{bursts.current[def.id]=node}}/>)}
     <WeatherParticles clockRef={envRef} playerRef={playerRef} phase={phase==='running'||phase==='replay'||phase==='exporting'?'racing':'paused'} budget={budget}/>
   </>

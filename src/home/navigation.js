@@ -1,12 +1,13 @@
 /** Which screen a URL opens, and the URL for each screen. Old links keep working:
  * `?challenge=` opens Bot Smash, `?view=world|battle` and the install shortcuts open
  * their modes, and everything else lands on the home screen. */
-export const VIEWS = Object.freeze(['home', 'showdown', 'world', 'battle'])
+export const VIEWS = Object.freeze(['home', 'showdown', 'world', 'battle', 'cup'])
 
 export function viewFromSearch(search = '') {
   const p = new URLSearchParams(search)
   const view = p.get('view'), source = p.get('source')
   if (p.has('challenge') || view === 'showdown' || source === 'shortcut-showdown') return 'showdown'
+  if (view === 'cup') return 'cup'
   if (view === 'battle' || source === 'shortcut-battle') return 'battle'
   if (view === 'world' || source === 'shortcut' || source === 'shortcut-explore') return 'world'
   return 'home'
@@ -18,7 +19,8 @@ export function urlForView(href, view, options = {}) {
   const url = new URL(href)
   url.search = ''
   if (view !== 'battle') url.hash = ''
-  if (view === 'world') {
+  if (view === 'cup') url.searchParams.set('view','cup')
+  else if (view === 'world') {
     url.searchParams.set('view', 'world')
     if (options.explore) url.searchParams.set('source', 'shortcut-explore')
   } else if (view === 'battle') {

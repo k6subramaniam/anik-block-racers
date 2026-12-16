@@ -2,6 +2,7 @@
  * Landmark meshes are authored in the Higgsfield 3D scene; this file defines
  * their gameplay locations without coupling deterministic tests to WebGL.
  */
+import { advanceExpedition } from './expeditions.js'
 import { moveKart, SPAWN } from './simulation.js'
 import {advanceWater, WATER_DESTINATIONS, WATER_BODIES} from './water.js'
 import {EXPANDED_BOUNDS, FRONTIER_ZONES, FRONTIER_OBSTACLES} from './frontier.js'
@@ -11,19 +12,19 @@ export const WORLD_BOUNDS = EXPANDED_BOUNDS
 export const EXPLORE_SPAWN = Object.freeze({x:5,z:-56,yaw:0})
 
 export const ZONES = Object.freeze([
-  {id:'city',name:'NEON CITY',label:'Skyline district',icon:'◆',color:'#fa62da',x:105,z:-57,radius:30,spawn:{x:105,z:-52,yaw:0}},
-  {id:'crystal',name:'CRYSTAL RIDGE',label:'Ice crystal highlands',icon:'✦',color:'#74edff',x:-105,z:-62,radius:30,spawn:{x:-105,z:-60,yaw:0}},
-  {id:'canyon',name:'SUNSET CANYON',label:'Temple and stone mesas',icon:'▲',color:'#ffc176',x:-107,z:79,radius:30,spawn:{x:-105,z:78,yaw:Math.PI/2}},
-  {id:'ember',name:'EMBER PEAKS',label:'Lava volcano and dragon',icon:'♨',color:'#ff7452',x:104,z:78,radius:30,spawn:{x:102,z:76,yaw:-Math.PI/2}},
-  {id:'grove',name:'PORTAL GROVE',label:'Ancient jump portal',icon:'◎',color:'#b4ff8b',x:0,z:-106,radius:24,spawn:{x:0,z:-91,yaw:0}},
+  {id:'city',name:'NEON CITY',label:'Skyline district',icon:'◆',color:'#fa62da',x:105,z:-57,radius:30,spawn:{x:105,z:-40,yaw:0}},
+  {id:'crystal',name:'CRYSTAL RIDGE',label:'Ice crystal highlands',icon:'✦',color:'#74edff',x:-105,z:-62,radius:30,spawn:{x:-105,z:-47,yaw:0}},
+  {id:'canyon',name:'SUNSET CANYON',label:'Temple and stone mesas',icon:'▲',color:'#ffc176',x:-107,z:79,radius:30,spawn:{x:-93,z:75,yaw:Math.atan2(14,-4)}},
+  {id:'ember',name:'EMBER PEAKS',label:'Lava volcano and dragon',icon:'♨',color:'#ff7452',x:104,z:78,radius:30,spawn:{x:102,z:76,yaw:Math.PI/2}},
+  {id:'grove',name:'PORTAL GROVE',label:'Ancient jump portal',icon:'◎',color:'#b4ff8b',x:0,z:-106,radius:24,spawn:{x:0,z:-86,yaw:0}},
   ...FRONTIER_ZONES,
   {id:'village',name:'BLOCKHAVEN VILLAGE',label:'Walking villagers, farms and market',icon:'⌂',color:'#f8d67a',x:-63,z:0,radius:32,spawn:{x:-63,z:-28,yaw:Math.PI}},
 ])
 
 export const RELICS = Object.freeze(ZONES.map(zone=>({
   id:'relic-'+zone.id,
-  x:zone.id==='grove'?0:zone.id==='village'?-63:zone.x,
-  z:zone.id==='grove'?-94:zone.id==='village'?-2:zone.z,
+  x:zone.id==='ember'?87:zone.x,
+  z:zone.id==='grove'?-100:zone.id==='village'?-2:zone.z,
   zoneId:zone.id,color:zone.color,
 })))
 
@@ -73,14 +74,14 @@ export function initialExploreState(){
     ...EXPLORE_SPAWN,speed:0,elapsed:0,lap:1,checkpoint:0,bestLap:null,lastLapStart:0,
     collisions:0,event:null,coins:0,boostTimer:0,boostCooldown:0,
     inWater:false,waterId:null,waterTimer:0,submersion:0,waterDepth:0,
-    collected:[],visited:[],metVillagers:[],zoneName:'VOXEL WILDS',portalCooldown:0,
+    collected:[],visited:[],metVillagers:[],medals:{},secrets:[],mission:null,missionResult:null,zoneName:'VOXEL WILDS',portalCooldown:0,
   }
 }
 
 export function fastTravel(state,zoneId){
   const dest=[...ZONES,...WATER_DESTINATIONS].find(z=>z.id===zoneId)
   if(!dest)return state
-  return {...state,...dest.spawn,speed:0,event:'travel',portalCooldown:3,zoneName:dest.name,
+  return {...state,...dest.spawn,speed:0,boostTimer:0,mission:null,missionResult:null,event:'travel',portalCooldown:zoneId==='grove'?0:3,zoneName:dest.name,
     inWater:false,waterTimer:0,submersion:0,waterDepth:0,waterId:null}
 }
 
@@ -115,5 +116,5 @@ export function advanceExplore(state,input,dt,obstacles=[],weather=null){
   if(Math.hypot(next.x-120,next.z-118)<10.5){
     next={...next,x:102,z:76,speed:0,portalCooldown:3,event:'lava'}
   }
-  return next
+  return advanceExpedition(next,input)
 }

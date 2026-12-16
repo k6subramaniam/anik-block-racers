@@ -16,16 +16,16 @@ export const PEDESTRIAN_PATHS = Object.freeze({
 
 const LINES={
   builder:'These oak houses are made from stacked blocks. The new road leads to Crystal Ridge!',
-  farmer:'Welcome! The golden wheat is ready. Take a stroll past my fields and the stone well.',
+  farmer:'I spotted something glittering just east of the windmill. Take a look!',
   merchant:'Fresh crops and bright crystals! Visit the market stalls north of the village.',
   guard:'Blockhaven is safe for explorers. Slow down when you see villagers crossing the path.',
   blacksmith:'The forge is hot. Race your rivals, then stop here to cool down and explore.',
-  baker:'The smell of block bread brings everyone to our little village square.',
-  librarian:'Six districts to discover. Open your map to travel across the realm.',
-  explorer:'The portal grove is full of mysteries. Look for the glowing relics.',
+  baker:'Lyra is waiting for fresh bread. Pick Market delivery on the Missions tab!',
+  librarian:'Ten districts, ten relics. Open your map and check your journal for treasure clues.',
+  explorer:'Think you can weave through Crystal Ridge in eight seconds? Try Crystal slalom!',
   cartographer:'I have mapped the crystal falls, desert temple and the lava dragon.',
   gardener:'Our square trees are enormous! Their leaf blocks glow in the afternoon.',
-  engineer:'Watch the Neon City towers. Our robots are only models, not enemies.',
+  engineer:'Neon express needs a driver! Head for the northern tower with my power cell.',
   mystic:'The portal can send a racer back to Voxel Valley in a flash.',
 }
 const DEFS=[
@@ -89,6 +89,10 @@ export function advanceVillagers(villagers,dt,player){
     const awayX=v.x-(player?.x??10000),awayZ=v.z-(player?.z??10000)
     const awayDist=Math.hypot(awayX,awayZ)
     const playerIsDriving=Math.abs(player?.speed||0)>5
+    // Stop within speaking distance so slow drivers can reach Talk.
+    if(!playerIsDriving&&awayDist<4.25&&awayDist>.001){
+      return {...v,idle,targetIndex,walking:false,yaw:Math.atan2(awayX,awayZ),walkCycle:v.walkCycle+step*.45}
+    }
     const evasive=playerIsDriving&&awayDist<6.1&&awayDist>.001
     if(evasive){
       dx=awayX/awayDist

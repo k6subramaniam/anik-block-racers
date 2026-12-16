@@ -1,4 +1,4 @@
-import { nearestRoad, stepRace, ROAD_WIDTH, TRACK, START_POSE } from './track.js'
+import { nearestRoad, stepRace, ROAD_WIDTH, TRACK, START_POSE, START_INDEX, GRID_LANES, trackPoint } from './track.js'
 import { deflectAlongWall, wallSpeed, WALL_RECOVERY } from './wallRecovery.js'
 
 export const SPAWN = START_POSE
@@ -8,9 +8,10 @@ export const CAR_RADIUS = 0.84
 export const SAFE_ROAD_HALF_WIDTH = ROAD_WIDTH/2 - CAR_RADIUS + .12
 export const INPUT_DEFAULT = Object.freeze({ forward: false, backward: false, left: false, right: false, drift: false })
 
-export function initialRaceState() {
+export function initialRaceState(frontRow=false) {
+  const start = frontRow ? trackPoint(START_INDEX+4, GRID_LANES[3]) : SPAWN
   return {
-    x: SPAWN.x, z: SPAWN.z, yaw: SPAWN.yaw, speed: 0,
+    ...start, speed: 0,
     lap: 1, checkpoint: 0, elapsed: 0, lastLapStart: 0,
     bestLap: null, event: null, collisions: 0,
   }
@@ -48,8 +49,27 @@ export function moveKart(state, input, delta, obstacles = [], options = {}) {
   const reverse = speed < 0 ? -1 : 1
   const turnRate = (drifting ? 2.05 : 1.37) * (.35 + .65*turnStrength)
   let yaw = state.yaw - steering*turnRate*dt*reverse*traction
-  let x = state.x - Math.sin(yaw)*speed*dt
-  let z = state.z - Math.cos(yaw)*speed*dt
+  // GP only. Momentum trails behind the nose during a powered slide. Holding
+  // drift on the straight cannot charge another boost.
+  const sliding = options.grandPrix && drifting && steering!==0 && speed>8
+  const previousCharge = state.driftCharge || 0
+  const charge = sliding ? Math.min(1,previousCharge+dt/.55)
+    : drifting && speed>8 ? Math.max(0,previousCharge-dt*1.4) : 0
+  const release = options.grandPrix && !drifting && previousCharge>=.99 && gas>=0 && speed>8
+  const oldSlip = state.slip || 0
+  const slip = options.grandPrix ? oldSlip + ((sliding ? steering*.32 : 0)-oldSlip)*(1-Math.exp(-dt*9)) : 0
+  if(release) speed=Math.min(MAX_SPEED+7,speed+6)
+  if(options.assisted && speed>5 && !steering && !drifting) {
+    const road = nearestRoad(state)
+    if(road.distance>6) {
+      const ahead=TRACK[(road.index+6)%TRACK.length]
+      const offset=Math.atan2(state.x-ahead.x,state.z-ahead.z)-yaw
+      const gap=Math.atan2(Math.sin(offset),Math.cos(offset))
+      if(Math.abs(gap)<1.45) yaw+=Math.sign(gap)*Math.min(Math.abs(gap),dt*.68)
+    }
+  }
+  let x = state.x - Math.sin(yaw+slip)*speed*dt
+  let z = state.z - Math.cos(yaw+slip)*speed*dt
   // Lateral gusts displace light karts; geometry constraints below still apply.
   const windInfluence = (.09 + Math.abs(speed)*.011)*(state.inWater ? .15 : 1)
   x += (weather.windX||0)*dt*windInfluence
@@ -101,15 +121,25 @@ export function moveKart(state, input, delta, obstacles = [], options = {}) {
     event='obstacle'
     collisions++
   }
+  if(options.grandPrix){
+    const a=TRACK[road.index], b=TRACK[(road.index+1)%TRACK.length]
+    const backwards=(-Math.sin(yaw)*(b.x-a.x)-Math.cos(yaw)*(b.z-a.z))*speed < -4
+    const wrongWay=backwards ? (state.wrongWay||0)+dt : 0
+    const boost=release && !event
+    return {...state,x,z,yaw,speed,collisions,wrongWay,slip:event?0:slip,
+      driftCharge:event?0:charge,boostTimer:boost?Math.max(.85,state.boostTimer||0):state.boostTimer,
+      event:boost?'boost':event}
+  }
   return {...state,x,z,yaw,speed,collisions,event}
 }
 
-export function advanceKart(state, input, dt, obstacles=[], weather=null) {
+export function advanceKart(state, input, dt, obstacles=[], weather=null, assisted=false) {
   // Race clock advances only when actively racing; pause/countdown call moveKart no-op.
-  const moved=moveKart(state,input,dt,obstacles,{weather})
+  const moved=moveKart(state,input,dt,obstacles,{weather,grandPrix:true,assisted})
   const elapsed=state.elapsed + Math.max(0,Math.min(dt,.05))
   const stepped=stepRace({ ...moved, elapsed }, state, moved)
-  return { ...stepped, event: stepped.event || moved.event }
+  const splits = stepped.event ? [...(state.splits||[]),elapsed] : state.splits
+  return { ...stepped, splits, event: stepped.event || moved.event }
 }
 
 export function formatTime(seconds) {

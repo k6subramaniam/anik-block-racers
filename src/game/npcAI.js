@@ -2,7 +2,7 @@
  * racers follow real 3D terrain roads while voxel wildlife wanders and flees.
  * All distances are in metres. Defeated bots burst into cubes and respawn.
  */
-import { TRACK, LANE_OFFSETS, GRID_LANES, LANE_WIDTH, START_INDEX } from './track.js'
+import { nearestRoad, TRACK, LANE_OFFSETS, GRID_LANES, LANE_WIDTH, START_INDEX } from './track.js'
 
 export const RACE_ARC = [0]
 for (let i=0;i<TRACK.length;i++) {
@@ -65,14 +65,15 @@ function along(points,arcs,metres,lane=0) {
 export function trackAt(distance,lane=0){return along(TRACK,RACE_ARC,distance,lane)}
 
 /** `pace` scales rival race speed for the chosen difficulty (1 = normal). */
-export function makeNpcs(mode='race',pace=1) {
+export function makeNpcs(mode='race',pace=1,frontRow=false) {
   const racers=(mode==='race'?RIVALS:PATROLLING).map(def=>{
-    const arc=mode==='race'?RACE_ARC[def.index]:0
+    const index=frontRow&&def.id==='blaze'?START_INDEX:def.index
+    const arc=mode==='race'?RACE_ARC[index]:0
     const distance=mode==='race'?arc:12+def.patrol*20
     // Race lanes span the six-lane circuit; open-world trails are narrower.
     const lane=mode==='race'?def.lane:def.patrolLane
     const at=mode==='race'?trackAt(distance,lane):along(PATHS[def.patrol],PATROL_ARCS[def.patrol],distance,lane)
-    return {...def,...at,lane,laneNow:lane,home:undefined,travel:distance,speed:mode==='race'?def.speed*pace:def.speed,health:def.maxHp,hitCooldown:0,respawn:0,burst:0,stun:0,laps:0}
+    return {...def,...at,index,lane,laneNow:lane,home:undefined,travel:distance,speed:mode==='race'?def.speed*pace:def.speed,health:def.maxHp,hitCooldown:0,respawn:0,burst:0,stun:0,laps:0}
   })
   if(mode!=='explore')return racers
   const animals=CRITTERS.map((def,i)=>({
@@ -82,23 +83,43 @@ export function makeNpcs(mode='race',pace=1) {
   return [...racers,...animals]
 }
 
-const LANE_CHANGE_SPEED=2.4 // metres per second sideways
+// Different passing sides, reaction distances and lateral speeds give each
+// opponent a repeatable style without adjusting pace to the player's rank.
+const STYLES = {
+  bolt:{side:1,look:11,rate:3.2}, nova:{side:-1,look:13,rate:3.4},
+  pixel:{side:1,look:9,rate:2.6}, blaze:{side:-1,look:12,rate:3.1},
+  volt:{side:-1,look:10,rate:2.8}, rose:{side:1,look:12,rate:3.2},
+  onyx:{side:1,look:9,rate:2.7},
+}
+function playerLane(player) {
+  if(!player) return null
+  const r=nearestRoad(player)
+  if(r.distance>12) return null
+  const a=TRACK[r.index],b=TRACK[(r.index+1)%TRACK.length]
+  const arc=RACE_ARC[r.index],len=RACE_ARC[r.index+1]-arc
+  const lane=((player.z-r.z)*(b.x-a.x)-(player.x-r.x)*(b.z-a.z))/len
+  return {kind:'racer',id:'player',health:1,lane,travel:arc+len*r.t}
+}
 const LOOK_AHEAD=9,CUT_IN_GAP=4
 
 // Overtaking: a rival closing on a kart in its lane moves to a free neighbouring lane.
 export function chooseLane(n,npcs,lapLength) {
   const ahead=o=>((o.travel-n.travel)%lapLength+lapLength)%lapLength
+  const style=STYLES[n.id]
   const occupied=lane=>npcs.some(o=>o!==n&&o.kind==='racer'&&o.health>0&&!(o.respawn>0)
     &&Math.abs((o.laneNow??o.lane)-lane)<LANE_WIDTH*.6
-    &&(ahead(o)<LOOK_AHEAD||ahead(o)>lapLength-CUT_IN_GAP))
+    &&(ahead(o)<(style?.look||LOOK_AHEAD)||ahead(o)>lapLength-CUT_IN_GAP))
   if(!occupied(n.lane))return n.lane
   const neighbours=LANE_OFFSETS.filter(l=>Math.abs(Math.abs(l-n.lane)-LANE_WIDTH)<.01)
+  if (style?.side>0) neighbours.reverse()
   return neighbours.find(l=>!occupied(l))??n.lane
 }
 
 export function advanceNpcs(npcs,dt,player,mode='race') {
   const step=Math.max(0,Math.min(.05,Number.isFinite(dt)?dt:0))
   if(step<=0)return npcs
+  const driver=mode==='race'?playerLane(player):null
+  const traffic=driver?[...npcs,driver]:npcs
   return npcs.map(n=>{
     let hitCooldown=Math.max(0,n.hitCooldown-step)
     let stun=Math.max(0,(n.stun||0)-step)
@@ -123,9 +144,10 @@ export function advanceNpcs(npcs,dt,player,mode='race') {
       const advance=stun>0?0:targetSpeed*step
       const travel=n.travel+advance
       const wasLap=Math.floor(n.travel/pathLen),nowLap=Math.floor(travel/pathLen)
-      const lane=mode==='race'?chooseLane(n,npcs,pathLen):n.lane
+      const lane=mode==='race'?chooseLane(n,traffic,pathLen):n.lane
       const previousLane=n.laneNow??n.lane
-      const laneNow=previousLane+Math.max(-LANE_CHANGE_SPEED*step,Math.min(LANE_CHANGE_SPEED*step,lane-previousLane))
+      const change=(STYLES[n.id]?.rate||2.4)*step
+      const laneNow=previousLane+Math.max(-change,Math.min(change,lane-previousLane))
       const pose=along(path,arc,travel,laneNow)
       const blastOffsetX=(n.blastOffsetX||0)*Math.exp(-step*4),blastOffsetZ=(n.blastOffsetZ||0)*Math.exp(-step*4)
       return {...n,...pose,x:pose.x+blastOffsetX,z:pose.z+blastOffsetZ,blastOffsetX,blastOffsetZ,travel,lane,laneNow,turbo,laps:n.laps+Math.max(0,nowLap-wasLap),hitCooldown,stun,burst}

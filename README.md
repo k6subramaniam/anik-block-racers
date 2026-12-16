@@ -2,6 +2,18 @@
 
 **Real playable 3D world** for Samsung Galaxy and modern Android browsers. Based on the original Higgsfield 3D Jutsu asset scene, updated with five themed zones and connecting roads. The game remains an original voxel racer, not a Minecraft/Mojang product.
 
+## v6.0 — Championships and careers
+
+Pick **Championship** on Home to enter the three-race Rookie Cup or the five-race World Tour. The game saves standings on this browser after each finish. A podium earns the Cup gold suit. **Career** shows goals, awards, vehicle tuning and cosmetic unlocks. Garage tuning applies to solo Battle races, including championships. Both players use stock performance in private races.
+
+- **Grand Prix** has a one-lap practice session, front-row qualifying, a personal ghost and timed challenge links. The difficulty, rule set and starting grid determine which personal times count.
+- **Battle Circuits** has adjustable rivals and handling, drift boosts, wrong-way recovery and a repairable track editor. Private races synchronize each player's result, pause, reconnect and rematch requests.
+- **Explore** has ten missions, treasure, a journal, and saved district visits, relics and conversations. **Bot Smash** adds waves and a boss alongside daily and shared challenges.
+- **Driver settings** on Home controls automatic acceleration, left-hand pedals, vibration, captions, motion and separate audio channels. Hold the accelerator before the countdown ends to launch on GO.
+- **Offline play** starts preparing at Home. Wait for “Ready offline” before going offline. Private race invitations need a connection. Scores, progress, drafts and preferences are local to this browser. Clearing site data removes them.
+
+For a production check with Node 22, run `npm ci`, `npm test`, `GITHUB_PAGES=true GITHUB_REPOSITORY=k6subramaniam/anik-block-racers npm run build`, `npx playwright install --with-deps chromium` and `npm run test:browser`. The two-page browser test uses a local message transport. Check two physical phones on different networks as well, including a disconnect near the finish.
+
 ## v5.1 — Explore minimap
 
 - **Radar minimap in Explore:** a round, north-up map centred on your kart, about 280 m across. It shows the biomes, frontier highways, the Grand Circuit, lakes, every district (dashed until you discover it), relics you haven't collected yet and the patrolling rivals. Your kart is the lime arrow (`src/game/ExploreMinimap.jsx`).
@@ -36,7 +48,7 @@
 
 Higgsfield editable source: https://higgsfield.ai/3d-jutsu/6e4c8faf-89eb-4667-a05b-5762ab96b85a
 
-A public Higgsfield CDN URL serves the portable GLB (877,672 bytes). The latest geometry remains editable in the Higgsfield project. The HTML/JS build uses glTF-compatible materials with no official Minecraft artwork.
+The game serves the project’s GLB from its own models directory so all modes can load offline. The latest geometry remains editable in the Higgsfield project. The HTML/JS build uses glTF-compatible materials with no official Minecraft artwork.
 
 ## v4.2 — Higgsfield title art and race announcer
 

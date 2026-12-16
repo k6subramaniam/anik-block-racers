@@ -1,3 +1,5 @@
+import {sendSnapshot,takeGuestInput} from '../studio/raceSync.js'
+import {drivingInput} from '../preferences.js'
 import {initialChatter,pickChatter} from '../game/chatter.js'
 import React,{Suspense,useEffect,useLayoutEffect,useMemo,useRef} from 'react'
 import {Canvas,useFrame} from '@react-three/fiber'
@@ -5,16 +7,20 @@ import {useGLTF} from '@react-three/drei'
 import * as THREE from 'three'
 import {createPixelTexture,voxelizeSceneMaterials} from '../game/VoxelVisuals.jsx'
 import {WeatherParticles} from '../game/WorldAtmosphere.jsx'
-import {atDistance} from './tracks.js'
+import {atDistance,nearestOnTrack} from './tracks.js'
+import FinishFlags from './FinishFlags.jsx'
+import {fastLine} from './fastLine.js'
 import {LEVEL_ART} from './levelArt.js'
 import LevelScenery from './LevelScenery.jsx'
+import KartKit from '../progress/KartKit.jsx'
 import StuntVisuals from '../studio/StuntVisuals.jsx'
 import {recordRaceReplay} from '../studio/replay.js'
 import {stepBattle,BATTLE_STEP,battleRanking,MAX_HAZARDS} from './simulation.js'
-const MODEL='https://d2ol7oe51mr4n9.cloudfront.net/user_38xFRdnQaeZpG4RsfN9xIl0GlMG/26710d53-03e1-4327-b94a-59f07e46a89f.glb'
+const MODEL=import.meta.env.BASE_URL+'models/valley-63cf1bd3.glb'
 export function battleHud(state,viewerIndex=0){
-  const p=state.actors[viewerIndex]||state.actors[0],warnings=state.hazards.filter(h=>h.fuse>=0&&Math.hypot(h.x-p.x,h.z-p.z)<13)
+  const p=state.actors[viewerIndex]||state.actors[0],warnings=state.hazards.filter(h=>h.fuse>=0&&Math.hypot(h.x-p.x,h.z-p.z,(h.y||0)-(p.y||0))<13)
   return {tick:state.tick,seconds:state.tick/60,laps:state.laps,weather:state.weather.label,elevation:p.y||0,crashes:p.crashes||0,stuntScore:p.stuntScore||0,stuntCombo:p.stuntCombo||1,lap:Math.min(state.laps,p.lap),hp:p.hp,shield:p.shield,speed:p.speed,turbo:p.turbo||0,turboCount:p.turboCount||0,
+    onLine:p.lineUntil>state.tick,fastNotice:p.fastNotice>state.tick,maxHp:p.maxHp||100,wrongWay:p.wrongWay,driftCharge:p.driftCharge,driftNotice:p.driftNotice,recoveryNotice:p.recoveryNotice,
     respawn:p.respawn,bombCooldown:p.bombCooldown,mineCooldown:p.mineCooldown,item:p.item||null,rank:battleRanking(state).findIndex(a=>a.id===p.id)+1,
     damageTaken:p.damageTaken,knockouts:p.knockouts,totalBlasts:state.totalBlasts,warning:warnings.length?Math.min(...warnings.map(h=>h.fuse)):null,
     actors:state.actors.map(a=>({id:a.id,name:a.name,x:a.x,z:a.z,y:a.y,yaw:a.yaw,s:a.s,hp:a.hp,color:a.color,lap:Math.min(state.laps,a.lap),finished:a.finished})),
@@ -55,9 +61,24 @@ function RaceTrack({track}){
     }
     if(track.id==='custom')for(let i=0;i<75;i++){
       const a=i*Math.PI*2/75,x=Math.cos(a)*(105+(i%4)*5),z=Math.sin(a)*(94+(i%3)*8),h=4+i%5
+      if(nearestOnTrack(track,{x,z}).distance<track.width/2+3)continue
       list.push({x,y:h/2,z,w:1.6,h,d:1.6,color:track.id==='canyon'?'#a7764d':'#805e3f'})
       list.push({x,y:h+1,z,w:5,h:3,d:5,color:track.id==='frost'?'#d6efeb':track.id==='canyon'?'#c98f62':'#477e3e'})
     }
+    const line=fastLine(track)
+    if(line)line.marks.forEach((p,i)=>{
+      const gate=i===0||i===line.marks.length-1
+      for(const side of [-1,1]){
+        const offset=side*line.width/2
+        list.push({x:p.x-p.dz*offset,y:p.y+.11,z:p.z+p.dx*offset,w:.22,h:.13,d:1.6,yaw:p.yaw,color:'#ffad17'})
+        if(gate){
+          list.push({x:p.x-p.dz*offset,y:p.y+.75,z:p.z+p.dx*offset,w:.23,h:1.5,d:.22,yaw:p.yaw,color:'#ffc12d'})
+          list.push({x:p.x-p.dz*offset,y:p.y+1.55,z:p.z+p.dx*offset,w:.38,h:.28,d:.38,yaw:p.yaw,color:'#fff8a3'})
+        }
+        // Gold chevrons point towards the finish.
+        list.push({x:p.x-p.dz*side*.55,y:p.y+.15,z:p.z+p.dx*side*.55,w:1.44,h:.10,d:gate?.65:.38,yaw:p.yaw-side*.57,color:gate?'#ffb000':'#fff268'})
+      }
+    })
     const start=track.gates[0]
     for(let x=-5;x<=5;x++)for(let z=-1;z<=1;z++)list.push({x:start.x-start.dz*x+start.dx*z,y:start.y+.055,z:start.z+start.dx*x+start.dz*z,w:.95,h:.015,d:.95,yaw:start.yaw,color:(x+z)%2?'#ffffff':'#1e3037'})
     return list
@@ -177,11 +198,17 @@ function LoadedRace({engineRef,inputRef,phase,track,budget,cameraMode,reduced,on
     if(phase==='racing'&&!engine.state.done&&viewerIndex!==1){
       engine.acc+=dt
       while(engine.acc>=BATTLE_STEP&&!engine.state.done){
-        engine.state=stepBattle(engine.state,inputRef.current,multiplayerRef?.current?.connected&&multiplayerRef.current.role==='host'?multiplayerRef.current.remoteInput:null);engine.acc-=BATTLE_STEP
+        const commands = engine.state.remoteActive ? takeGuestInput(multiplayerRef.current) : null
+        engine.state=stepBattle(engine.state,drivingInput(inputRef.current),commands);engine.acc-=BATTLE_STEP
         if(engine.replay)recordRaceReplay(engine.replay,engine.state)
         inputRef.current.bomb=false;inputRef.current.mine=false;inputRef.current.item=false
         for(const e of engine.state.events)if(e.kind==='crash'&&(e.actor==='player'||e.other==='player'))chatBumps.push(e.actor==='player'?e.other:e.actor)
-        const event=engine.state.events.find(e=>e.actor==='player'&&['crash','damage','knockout','repair','lap','finished','stunt-smash','stunt-land','stunt-launch','turbo-pickup','turbo-bonus','item-pickup','item-turbo','item-shield','rocket-launch','oil-dropped','oil-spin'].includes(e.kind))||engine.state.events.find(e=>e.actor==='player'&&e.kind==='deploy')
+        const noticeFor=id=>engine.state.events.find(e=>e.actor===id&&['crash','damage','knockout','repair','lap','finished','stunt-smash','stunt-land','stunt-launch','turbo-pickup','turbo-bonus','item-pickup','item-turbo','item-shield','rocket-launch','oil-dropped','oil-spin'].includes(e.kind))||engine.state.events.find(e=>e.actor===id&&e.kind==='deploy')
+        if(engine.state.remoteActive){
+          const other=noticeFor(engine.state.actors[1].id)
+          if(other)engine.guestNotice={...other,until:engine.state.tick+110}
+        }
+        const event=noticeFor('player')
         if(event)engine.state.notice={...event,until:engine.state.tick+110}
       }
     }
@@ -192,14 +219,14 @@ function LoadedRace({engineRef,inputRef,phase,track,budget,cameraMode,reduced,on
       if(chatBumps.length||chat.scan<=0){
         chat.scan=.3
         const me=engine.state.actors[viewerIndex]||engine.state.actors[0]
-        const near=engine.state.actors.filter(a=>a.id!==me.id&&a.hp>0).map(a=>({id:a.id,distance:Math.hypot(a.x-me.x,a.z-me.z,(a.y||0)-(me.y||0))}))
+        const near=engine.state.actors.filter(a=>a.id!==me.id&&a.hp>0&&(!engine.state.remoteActive||a.id!==engine.state.actors[1-viewerIndex].id)).map(a=>({id:a.id,distance:Math.hypot(a.x-me.x,a.z-me.z,(a.y||0)-(me.y||0))}))
         const picked=pickChatter(chat.state,engine.state.tick/60,{bumps:chatBumps,near})
         chat.state=picked.state
         if(picked.line)onChat(picked.line)
       }
     }
     const connection=multiplayerRef?.current
-    if(phase==='racing'&&connection?.connected&&connection.role==='host'&&engine.state.tick%8===0&&engine.sentTick!==engine.state.tick){engine.sentTick=engine.state.tick;connection.send({v:1,type:'state',tick:engine.state.tick,state:engine.state})}
+    if(phase==='racing'&&connection?.role==='host')sendSnapshot(connection,engine)
     const state=engine.state,player=state.actors[viewerIndex]||state.actors[0];playerRef.current=player
     weatherRef.current=state.weather
     temp.sky.set(LEVEL_ART[track.id]?.sky||track.sky).lerp(temp.cloud,state.weather.cloudCover*.7)
@@ -207,8 +234,8 @@ function LoadedRace({engineRef,inputRef,phase,track,budget,cameraMode,reduced,on
     scene.fog.near=55+state.weather.visibility*45;scene.fog.far=150+state.weather.visibility*110
     state.actors.forEach((a,i)=>{
       const root=roots.current[i];if(root){root.visible=a.hp>0;root.position.set(a.x,a.y||0,a.z);root.rotation.set(a.pitch||0,a.yaw+(a.air?.spin||0),0,'YXZ')}
-      const bar=bars.current[i];if(bar){bar.visible=a.hp>0;bar.position.set(a.x,(a.y||0)+2.7,a.z);bar.quaternion.copy(camera.quaternion)}
-      const fill=fills.current[i];if(fill){const ratio=Math.max(.001,a.hp/100);fill.scale.x=ratio;fill.position.x=-(1-ratio)*.85;fill.material.color.set(a.shield>0?'#65d9ff':a.hp>40?'#b8ec73':'#ff8275')}
+      const bar=bars.current[i];if(bar){bar.visible=i!==viewerIndex&&a.hp>0;bar.position.set(a.x,(a.y||0)+2.7,a.z);bar.quaternion.copy(camera.quaternion)}
+      const fill=fills.current[i];if(fill){const ratio=Math.min(1,Math.max(.001,a.hp/(a.maxHp||100)));fill.scale.x=ratio;fill.position.x=-(1-ratio)*.85;fill.material.color.set(a.shield>0?'#65d9ff':ratio>.4?'#b8ec73':'#ff8275')}
       if(shields.current[i]){shields.current[i].visible=a.shield>0&&a.hp>0;shields.current[i].position.set(a.x,(a.y||0)+.08,a.z)}
     })
     // A portrait phone is narrow: pull the chase camera back and up, widen the view and
@@ -228,11 +255,12 @@ function LoadedRace({engineRef,inputRef,phase,track,budget,cameraMode,reduced,on
   })
   return <>
     <RaceTrack track={track}/>
+    <FinishFlags track={track} reduced={reduced} active={phase==='racing'}/>
     <LevelScenery track={track} budget={budget}/>
     <TurboPickups engineRef={engineRef}/>
     <ItemBoxes engineRef={engineRef}/>
     {models.map((m,i)=><group key={i}>
-      <group ref={n=>{roots.current[i]=n}}><primitive object={m.model} dispose={null}/></group>
+      <group ref={n=>{roots.current[i]=n}}>{i===viewerIndex?<KartKit model={m.model} racerRef={playerRef}/>:<primitive object={m.model} dispose={null}/>}</group>
       <group ref={n=>{bars.current[i]=n}}><mesh><planeGeometry args={[1.85,.23]}/><meshBasicMaterial color="#193038"/></mesh><mesh ref={n=>{fills.current[i]=n}} position={[0,0,.01]}><planeGeometry args={[1.7,.13]}/><meshBasicMaterial color="#cafa6a"/></mesh></group>
       <mesh ref={n=>{shields.current[i]=n}} rotation={[-Math.PI/2,0,0]}><ringGeometry args={[1.3,1.42,24]}/><meshBasicMaterial color="#70ddff" transparent opacity={.5} depthWrite={false}/></mesh>
     </group>)}

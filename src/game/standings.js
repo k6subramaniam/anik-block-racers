@@ -2,23 +2,14 @@
  * of race distance from the start/finish line, so the player and the rivals compare
  * directly. Pure functions: no Three.js, so the rules run under node --test.
  */
-import { TRACK, nearestRoad, CHECKPOINT_1_INDEX, CHECKPOINT_2_INDEX, FINISH_INDEX, LAPS_TO_WIN } from './track.js'
+import { FINISH_INDEX, LAPS_TO_WIN } from './track.js'
 import { RACE_ARC, TRACK_LENGTH } from './npcAI.js'
+import { lapDistance } from './recovery.js'
 
 export const RACE_DISTANCE = TRACK_LENGTH * LAPS_TO_WIN
 const FINISH_ARC = RACE_ARC[FINISH_INDEX]
-const sinceLine = arc => ((arc - FINISH_ARC) % TRACK_LENGTH + TRACK_LENGTH) % TRACK_LENGTH
-const CP1 = sinceLine(RACE_ARC[CHECKPOINT_1_INDEX]), CP2 = sinceLine(RACE_ARC[CHECKPOINT_2_INDEX])
-
-/** Metres of race the player has covered. Checkpoints decide which side of the line a
- * position near it belongs to, so the grid (behind the line) reads as slightly negative. */
-export function playerProgress(race, road = nearestRoad(race)) {
-  const a = TRACK[road.index], b = TRACK[(road.index + 1) % TRACK.length]
-  let u = sinceLine(RACE_ARC[road.index] + Math.hypot(b.x - a.x, b.z - a.z) * road.t)
-  if (race.checkpoint === 0 && u > CP1 + 20) u -= TRACK_LENGTH
-  else if (race.checkpoint === 1) u = Math.min(Math.max(u, CP1 - 20), CP2 + 20)
-  else if (race.checkpoint === 2 && u < CP2 - 20) u += TRACK_LENGTH
-  return (race.lap - 1) * TRACK_LENGTH + u
+export function playerProgress(race, road) {
+  return (race.lap - 1) * TRACK_LENGTH + lapDistance(race, road)
 }
 
 /** Rivals store `travel`, metres from the start of the sampled loop; the grid sits a
@@ -63,7 +54,7 @@ export const DIFFICULTY = Object.freeze({
   normal: { id: 'normal', label: 'NORMAL', pace: 1, note: 'A fair fight' },
   hard: { id: 'hard', label: 'HARD', pace: 1.1, note: 'Rivals push hard' },
 })
-export function safeDifficulty(value) { return DIFFICULTY[value] ? value : 'normal' }
+export function safeDifficulty(value) { return Object.hasOwn(DIFFICULTY, value) ? value : 'normal' }
 
 /** Every rival's race entry: distance covered, finish time if any, and pace. */
 export function raceEntries(npcs, finished = {}) {
@@ -76,4 +67,8 @@ export function finalStandings(playerTime, npcs, finished = {}) {
   return [{ id: 'player', progress: RACE_DISTANCE, finishTime: playerTime }, ...raceEntries(npcs, finished)]
     .map(e => ({ id: e.id, name: e.name || 'YOU', color: e.color || '#c8fa58', time: projectedTime(e, playerTime), projected: e.finishTime == null, player: e.id === 'player' }))
     .sort((a, b) => a.time - b.time)
+}
+
+export function qualifyingTime(difficulty) {
+  return 1.8 + TRACK_LENGTH/(18*DIFFICULTY[safeDifficulty(difficulty)].pace)
 }

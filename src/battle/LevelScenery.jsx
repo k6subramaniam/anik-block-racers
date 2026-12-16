@@ -1,3 +1,4 @@
+import {useCourseMap} from '../game/CourseDetails.jsx'
 import React, { useLayoutEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
 import { makeLevelScenery } from './levelArt.js'
@@ -23,6 +24,7 @@ function applyInstances(mesh, parts) {
 }
 
 export default function LevelScenery({ track, budget }) {
+  const stone=useCourseMap('stone')
   const solid = useRef()
   const lights = useRef()
   const data = useMemo(() => makeLevelScenery(track, budget?.tier), [track, budget?.tier])
@@ -34,7 +36,7 @@ export default function LevelScenery({ track, budget }) {
   return <group name={'ANIK_REFERENCE_LEVEL_' + track.id}>
     {data.solid.length > 0 && <instancedMesh ref={solid} args={[null, null, data.solid.length]} castShadow={false} receiveShadow={false}>
       <boxGeometry args={[1, 1, 1]}/>
-      <meshStandardMaterial color="#ffffff" roughness={.95} flatShading/>
+      <meshStandardMaterial map={stone} color="#ffffff" roughness={.95} flatShading/>
     </instancedMesh>}
     {data.glow.length > 0 && <instancedMesh ref={lights} args={[null, null, data.glow.length]} castShadow={false} receiveShadow={false}>
       <boxGeometry args={[1, 1, 1]}/>

@@ -75,7 +75,24 @@ export function makeLevelScenery(track, tier = 'balanced') {
   }
 
   if (track.id === 'blast') {
-    // Photo reference 4: racing paddock, grandstands, kart garages and crowds.
+    // Terraced green hills behind the grandstands and infield.
+    for(let i=0;i<24;i++){
+      const {x,z}=ring(i,24,174,.15)
+      const h=3+(i*19)%13
+      block(x,h/2,z,44,h,44,'#8b7759')
+      block(x,h+2,z,44,4,44,'#87b957')
+      block(x,h+7,z,30,6,30,'#75ac5d')
+      block(x,h+13,z,18,6,18,'#98ca67')
+    }
+    for(const [x,z] of [[-22,-5],[17,-9],[2,13]]){
+      block(x,2.5,z,24,5,20,'#92694c')
+      block(x,6,z,24,2,20,'#83bf52')
+      block(x,9,z,12,4,12,'#73af43')
+      block(x,14,z,2,6,2,'#835b44')
+      block(x,18,z,10,4,10,'#439347')
+      block(x,21,z,6,2,6,'#61b552')
+    }
+    // Racing paddock, grandstands, kart garages and crowds.
     for (const side of [-1, 1]) {
       const x = side * 120
       for (let step = 0; step < 4; step++) {
@@ -100,7 +117,7 @@ export function makeLevelScenery(track, tier = 'balanced') {
       block(x, 5.5, z, 1.2, 11, 1.2, '#c8e2e4')
       block(x, 11.5, z, 5, 1.5, 5, '#ddfaff', 0, true)
     }
-    arch(.02, ['#f9f4dd', '#e74b46', '#f9f4dd', '#e74b46', '#f9f4dd'], 9)
+    arch(.27, ['#f9f4dd', '#e74b46', '#f9f4dd', '#e74b46', '#f9f4dd'], 9)
   }
 
   if (track.id === 'canyon') {
@@ -240,5 +257,49 @@ export function makeLevelScenery(track, tier = 'balanced') {
     }
   }
 
+  // Keep the nearer silhouettes legible from the driver's lower camera.
+  // Check the entire loop, including distant stretches that double back here.
+  const planted = []
+  const palette = {
+    blast: ['#926240','#89c54e','#428345','#64b145'],
+    canyon: ['#ac5834','#efb663','#d36c30','#ffad43'],
+    frost: ['#85aec0','#f4feff','#236254','#3e9176'],
+    skybridge: ['#53497b','#a580d2','#6d51a4','#72daea'],
+    summit: ['#994d50','#df8059','#476e84','#66dcbb'],
+  }[track.id]
+  for(let i=0; i*18<track.length; i++) for(const side of [-1,1]) {
+    if(tier==='eco' && (i+Number(side>0))%2)continue
+    const p=atDistance(track, i*18+side*4, side*(track.width/2+14+(i%3)*2))
+    const x=Math.round(p.x), z=Math.round(p.z)
+    if(!safe(x,z,7)||planted.some(t=>Math.hypot(t.x-x,t.z-z)<12))continue
+    planted.push({x,z})
+    const h=1+(i%3)+Math.floor(p.y*.7)
+    block(x,h/2,z,10,h,8,palette[0])
+    block(x,h+.5,z,10,1,8,palette[1])
+    block(x-side*2,h+1.5,z+2,4,1,2,palette[1])
+    const top=h+1
+    if(track.id==='skybridge'||track.id==='summit'){
+      // Tiered towers with a lit core and a stepped crown.
+      const height=4+i%5
+      block(x,top+height/2,z,4,height,4,palette[2])
+      block(x,top+height+.6,z,4,1.2,4,art.curbs[i%art.curbs.length],0,true)
+      block(x,top+height+1.8,z,5,1.2,5,palette[2])
+      block(x,top+height+3.4,z,2,2,2,palette[3])
+      continue
+    }
+    const trunk=3+i%3
+    block(x,top+trunk/2,z,1.6,trunk,1.6,'#80523a')
+    const crown=top+trunk
+    block(x,crown+1.5,z,7,3,7,palette[2])
+    block(x,crown+4,z,5,2,5,palette[3])
+    block(x,crown+6,z,3,2,3,track.id==='frost'?'#f6feff':palette[3])
+    if(track.id==='frost'){
+      block(x,crown+3.24,z,7,.48,7,'#dceeff')
+      block(x,crown+5.24,z,5,.48,5,'#dceeff')
+    }else{
+      block(x+side*3,crown+3.5,z-1,2,1,3,palette[2])
+      block(x+side*3.5,top+.5,z,2,1,2,palette[3])
+    }
+  }
   return { solid, glow, theme: art }
 }

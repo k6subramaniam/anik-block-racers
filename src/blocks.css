@@ -1,0 +1,48 @@
+/* The game uses block lettering for short labels, and plain type for directions. */
+#root{
+  --block-face:'Jersey 10',Impact,sans-serif;
+  --block-key:inset 0 3px #f2ffff45,inset 3px 0 #ffffff19,inset -3px 0 #06142230,inset 0 -5px #06131f55,0 3px #020e16b8;
+  --block-slab:inset 0 2px #8ebbc644,inset 0 -3px #000c175e,0 2px 0 #03122299;
+}
+#root :is(.intro-heading,.intro-heading h1,.intro-heading em,.intro-race-button,
+ .sd-lobby h1,.sd-panel h2,.br-lobby h1,.br-panel h2,.ar-cup h1,.ar-cup h2,.ar-cup h3,.cup-select button,.cup-primary,
+ .cr-title h2,.studio-panel h2,.ar-dialog h2,.ar-done,.help-panel h2,.final-panel h2,.journey-panel h2,
+ .countdown-overlay strong,.br-countdown,.sd-countdown,.sd-boot,.sd-boot strong){
+  font-family:var(--block-face);font-weight:400;font-style:normal;letter-spacing:.025em
+}
+#root .sd-boot{font-size:clamp(28px,5vmin,46px);color:#fffbe9;text-shadow:0 3px #071021}
+#root .sd-boot strong{font-size:.72em;color:#ccfc63}
+#root :is(.br-panel,.sd-panel,.studio-panel,.ar-dialog,.cr-panel,.br-lobby,.sd-lobby,
+ .help-panel,.center-dialog,.final-panel,.cup-panel,.ar-cup aside,.world-map-panel,.journey-panel){
+  border-radius:3px;box-shadow:inset 0 3px #caefff30,inset 0 -5px #02162273,0 0 0 3px #061522,0 8px #030f1773
+}
+#root :is(.ar-dialog,.ar-cup,.cr-panel,.br-panel,.sd-panel,.studio-panel,.br-lobby,.sd-lobby,
+ .intro-actions,.gp-difficulty,.finish-actions,.journey-panel,.world-map-panel,.help-panel,.final-panel) button,
+#root :is(.ar-options label,.cup-select button,.gp-coach,.gp-coach button,.battle-notice,.br-event,.event-toast,.rival-chat,.br-chat){
+  border-radius:2px
+}
+#root :is(.mobile-controls button,.br-controls button,.sd-controls button,.battle-weapons button,.br-deploy button,
+ .top-buttons button,.sd-top nav button,.br-header nav button,.intro-race-button,.cup-primary,.ar-done){
+  border-radius:3px;box-shadow:var(--block-key)
+}
+#root :is(.mobile-controls,.br-controls,.sd-controls,.battle-weapons,.br-deploy,.top-buttons,.sd-top nav,.br-header nav) button:is(:active,.pressed,.is-pressed),
+#root :is(.intro-race-button,.cup-primary,.ar-done):active{
+  box-shadow:inset 0 4px #091622a1,inset 0 -1px #d4fbff44;
+  filter:brightness(1.18)
+}
+#root :is(.gp-cell,.gp-pos,.gp-map-card:not(.ex-map-card),.gp-chips>*,.br-stats>div,.br-health,.br-turbo,.br-rivals,.sd-stat,.sd-timer){
+  border-radius:2px;box-shadow:var(--block-slab)
+}
+#root :is(.gp-cell,.gp-pos,.br-stats,.sd-stat,.sd-timer,.sd-speed,.br-speed) strong,
+#root :is(.speed-numeral,.timer-value){
+  font-family:var(--block-face);font-weight:400;letter-spacing:.03em;font-style:normal
+}
+#root :is(.battle-meter,.br-health-track,.cr-meter){
+  border-radius:0;mask-image:repeating-linear-gradient(90deg,#000 0 calc(10% - 2px),transparent calc(10% - 2px) 10%)
+}
+#root :is(.battle-meter,.br-health-track,.cr-meter)>*{border-radius:0}
+#root .gp-chips .sky-open{color:#e1ff91;border:1px solid #d9ff8399;background:#1e3a2af2}
+#root .top-bar{background:linear-gradient(180deg,#0b1b2877,transparent);border-bottom:none}
+#root .atmospheric-vignette{background:linear-gradient(180deg,#07142344,transparent 24%,transparent 66%,#06121a99)}
+#root .brand-wordmark{text-shadow:0 2px 2px #061423,1px 0 4px #061423}
+#root :is(.home-button,.intro-home,.gp-practice,.gp-ghost,.battle-health,.install-secondary,.battle-switch){border-radius:2px}

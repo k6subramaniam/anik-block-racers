@@ -1,34 +1,4 @@
-.ar-tools,.ar-extras,.ar-dialog-head,.ar-dialog-head h2{display:flex;align-items:center;gap:9px}
-.ar-tools .home-install{padding:9px;min-height:40px}
-.ar-cache,.ar-cache-small{font:700 11px 'DM Sans',sans-serif;color:#d6e9df;text-shadow:0 2px 4px #020a0b}
-.ar-cache-small{display:none}
-.ar-extras .home-invite{flex:1;align-self:stretch;gap:8px;min-width:0}
-.ar-extras .ar-enter-cup{background:#433322e8;border:1px solid #ffce7494;color:#ffe098}
-.ar-extras .home-invite small{color:#e4eee8}
-.ar-extras .home-invite b{font-size:13px;letter-spacing:.35px}
-.ar-tools .career-button{white-space:nowrap}
-@media(max-width:650px) and (orientation:portrait){
- .home .home-top{padding:14px 14px 6px;flex-wrap:wrap;gap:6px}
- .home-brand small{letter-spacing:1px}.home-brand{gap:6px}.home .home-main{padding:14px 14px 20px}
- .ar-extras .home-invite{padding:11px 8px}.ar-extras .home-invite b{font-size:11px}
- .ar-extras .home-invite small{font-size:10px}.ar-extras .home-invite svg:last-child{display:none}
- .ar-cache{display:none}.ar-cache-small{display:block;margin:16px 0 8px}
- .home .home-card{padding:10px;min-height:77px}.home-card .home-card-text b{font-size:20px}
- .home .home-card-text em{letter-spacing:0;font-size:10px}
- .home .home-card-text b i{letter-spacing:0;font-size:8px}
- .home .home-hero h1{font-size:46px;margin-bottom:16px}
-}
-@media(max-height:540px) and (orientation:landscape){
- .ar-extras .home-invite{margin:0;padding:9px}.ar-extras .home-invite b{font-size:12px}
- .home .home-main{grid-template-columns:minmax(110px,.7fr) 2fr;gap:10px}
- .home .home-card-text b{font-size:clamp(16px,2.2vw,21px);gap:4px}.home .home-card-text b i{letter-spacing:0}
- .home .home-card-text em{letter-spacing:0}.home .home-card{gap:7px}.home .home-card-go{display:none}
- .home .home-hero h1{font-size:clamp(35px,5.5vw,55px)}
-}
-@media(max-width:780px) and (orientation:landscape){
- .home .home-main{padding:0 10px}.home .home-card-icon,.ar-extras .home-invite svg:last-child{display:none}
- .ar-cache{display:none}.home .home-card{padding:7px}
-}
+.ar-dialog-head,.ar-dialog-head h2{display:flex;align-items:center;gap:9px}
 .ar-dialog,.ar-failure section{color:#effbf8;border:1px solid #526c73;background:#10262e;border-radius:16px;width:min(520px,93vw);padding:20px;max-height:92dvh;overflow:auto;overscroll-behavior:contain;touch-action:pan-y}
 .ar-dialog::backdrop{background:#030c11cc}
 .ar-dialog-head{justify-content:space-between}.ar-dialog-head h2,.ar-failure h2{margin:0;font:900 28px 'Barlow Condensed',Impact,sans-serif}

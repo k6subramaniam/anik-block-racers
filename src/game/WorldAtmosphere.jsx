@@ -59,10 +59,12 @@ const WAVE_VERTEX=`
   uniform float uTime;
   uniform float uWind;
   varying vec2 vUV;
+  varying vec2 vLocal;
   void main(){
-    vUV=uv;
+    vLocal=position.xy;
+    vUV=(uv-.5)*1.13+.5;
     vec3 p=position;
-    p.z+=.028*sin((p.x*14.0+p.y*19.0)+uTime*2.2)*(1.0+uWind*.9);
+    p.z+=.028*sin((p.x*1.4+p.y*1.9)+uTime*2.2)*(1.0+uWind*.9);
     gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.0);
   }
 `
@@ -71,8 +73,14 @@ const WAVE_FRAGMENT=`
   uniform float uDay;
   uniform float uRain;
   uniform float uWind;
+  uniform vec2 radius;
   varying vec2 vUV;
+  varying vec2 vLocal;
   void main(){
+    // Quantize in metres so the steps stay square on elongated ponds.
+    vec2 tile=(floor(vLocal*1.25)+.5)*.8;
+    float edge=length(tile/radius);
+    if(edge>.94)discard;
     vec2 block=floor(vUV*vec2(96.0,96.0));
     vec2 p=(block/96.0-.5)*40.0;
     float blocks=mod(block.x+floor(block.y/3.0),4.0);
@@ -83,9 +91,37 @@ const WAVE_FRAGMENT=`
     vec3 night=vec3(.024,.11,.24);
     vec3 c=mix(night,day,.18+.82*uDay)+vec3(.012,.026,.035)*uWind;
     c=floor(c*16.0)/16.0;
+    c=mix(c,vec3(.69,.92,.88)*(.34+.66*uDay),step(.89,edge)*.58);
     gl_FragColor=vec4(c,.962);
   }
 `
+const SHORE_FRAGMENT=`
+  uniform vec2 radius;
+  uniform float uDay;
+  varying vec2 vLocal;
+  void main(){
+    vec2 cell=floor(vLocal*1.25);
+    float edge=length((cell+.5)*.8/radius);
+    if(edge>1.1||edge<.84)discard;
+    float grit=fract(dot(cell,vec2(.17,.39)));
+    vec3 sand=mix(vec3(.66,.55,.35),vec3(.95,.86,.59),grit);
+    gl_FragColor=vec4(sand*(.29+.71*uDay),1.);
+  }
+`
+function BlockLake({body,clock}){
+  const uniforms=useMemo(()=>({...clock,radius:{value:new THREE.Vector2(body.rx,body.rz)}}),[body,clock])
+  const size=[body.rx*2.26,body.rz*2.26,16,16]
+  return <group name={`LAKE_${body.id}`} rotation={[-Math.PI/2,0,0]} position={[body.x,0,body.z]}>
+    <mesh position={[0,0,.16]}>
+      <planeGeometry args={size}/>
+      <shaderMaterial uniforms={uniforms} vertexShader={WAVE_VERTEX} fragmentShader={SHORE_FRAGMENT}/>
+    </mesh>
+    <mesh position={[0,0,body.level]}>
+      <planeGeometry args={size}/>
+      <shaderMaterial uniforms={uniforms} vertexShader={WAVE_VERTEX} fragmentShader={WAVE_FRAGMENT} transparent depthWrite side={THREE.DoubleSide}/>
+    </mesh>
+  </group>
+}
 export function WaterWorld({clockRef,playerRef,phase,mode}){
   const uniforms=useMemo(()=>({uTime:{value:0},uDay:{value:1},uRain:{value:0},uWind:{value:0}}),[])
   const splash=useRef()
@@ -106,17 +142,7 @@ export function WaterWorld({clockRef,playerRef,phase,mode}){
     }
   })
   return <group name="ANIK_3D_WATER_LAKES">
-    {WATER_BODIES.map(body=><group key={body.id} name={`LAKE_${body.id}`}>
-      <mesh rotation={[-Math.PI/2,0,0]} position={[body.x,.16,body.z]} scale={[body.rx,body.rz,1]} receiveShadow={false}>
-        <ringGeometry args={[.91,1.13,52]}/><meshStandardMaterial color="#a4aa85" roughness={1}/>
-      </mesh>
-      <mesh rotation={[-Math.PI/2,0,0]} position={[body.x,body.level,body.z]} scale={[body.rx,body.rz,1]} frustumCulled={true}>
-        <circleGeometry args={[.96,60]}/><shaderMaterial uniforms={uniforms} vertexShader={WAVE_VERTEX} fragmentShader={WAVE_FRAGMENT} transparent depthWrite side={THREE.DoubleSide}/>
-      </mesh>
-      <mesh rotation={[-Math.PI/2,0,0]} position={[body.x,body.level+.03,body.z]} scale={[body.rx,body.rz,1]}>
-        <ringGeometry args={[.90,.94,52]}/><meshBasicMaterial color="#bbf2d9" transparent opacity={.55} depthWrite={false}/>
-      </mesh>
-    </group>)}
+    {WATER_BODIES.map(body=><BlockLake key={body.id} body={body} clock={uniforms}/>)}
     <group ref={splash} visible={false} rotation={[-Math.PI/2,0,0]}>
       <mesh><ringGeometry args={[1.1,1.24,32]}/><meshBasicMaterial color="#e2fcff" transparent opacity={.85} depthWrite={false} side={THREE.DoubleSide}/></mesh>
       <mesh><ringGeometry args={[1.6,1.72,32]}/><meshBasicMaterial color="#68dfff" transparent opacity={.47} depthWrite={false} side={THREE.DoubleSide}/></mesh>

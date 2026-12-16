@@ -1,17 +1,15 @@
-/** Rival chatter: each AI driver has its own Higgsfield voice (Seed Audio presets) and a
- * few short lines for close passes and bumps. Plays on its own channel so it never cuts
- * off the announcer, and is rate limited so the track never turns into a shouting match.
- */
-import { getAudioContext } from './sound.js'
+// Each driver has two close passes and two bump reactions. The shared speech
+// lane lets the announcer take precedence over a rival.
+import {createSpeech} from './speech.js'
 
 export const RIVAL_CHATTER = Object.freeze({
-  bolt: { voice: 'Benji', near: ['Beep beep! Coming through!', 'You call that driving?'], bump: ['Hey! Watch the paint job!', 'Oof! My bolts are loose!'] },
-  nova: { voice: 'Juno', near: ['Catch me if you can, slowpoke!', 'See you at the finish line. Maybe!'], bump: ['Rude! I was here first!', 'Did you even look?'] },
-  pixel: { voice: 'Archie', near: ['Lagging behind, are we?', 'Press the gas pedal. It helps!'], bump: ['Ouch! You glitched me!', 'Hey! No clipping through me!'] },
-  blaze: { voice: 'Desmond', near: ['Feel the heat!', 'Too hot to handle!'], bump: ['You just bumped a legend!', "That's gonna leave a scorch mark!"] },
-  volt: { voice: 'Ginger', near: ['Zap! Out of my way!', "I'm fully charged. Are you?"], bump: ['Shocking driving!', 'Hey! That gave me a jolt!'] },
-  rose: { voice: 'Isla', near: ['Smell you later!', 'Pretty fast for a flower, huh?'], bump: ['Watch the petals!', 'Thorns out, buddy!'] },
-  onyx: { voice: 'Grady', near: ['Quiet. Like a rock.', 'You will not pass me.'], bump: ['I am a boulder. You bounce.', 'That tickled.'] },
+  bolt: { voice: 'am_michael', near: ['Beep beep! Coming through!', 'You call that driving?'], bump: ['Hey! Watch the paint job!', 'Oof! My bolts are loose!'] },
+  nova: { voice: 'af_heart', near: ['Catch me if you can, slowpoke!', 'See you at the finish line. Maybe!'], bump: ['Rude! I was here first!', 'Did you even look?'] },
+  pixel: { voice: 'bm_lewis', near: ['Lagging behind, are we?', 'Press the gas pedal. It helps!'], bump: ['Ouch! You glitched me!', 'Hey! No clipping through me!'] },
+  blaze: { voice: 'am_fenrir', near: ['Feel the heat!', 'Too hot to handle!'], bump: ['You just bumped a legend!', "That's gonna leave a scorch mark!"] },
+  volt: { voice: 'af_bella', near: ['Zap! Out of my way!', "I'm fully charged. Are you?"], bump: ['Shocking driving!', 'Hey! That gave me a jolt!'] },
+  rose: { voice: 'af_sky', near: ['Smell you later!', 'Pretty fast for a flower, huh?'], bump: ['Watch the petals!', 'Thorns out, buddy!'] },
+  onyx: { voice: 'am_onyx', near: ['Quiet. Like a rock.', 'You will not pass me.'], bump: ['I am a boulder. You bounce.', 'That tickled.'] },
 })
 
 // Seconds. A bump always beats a close-pass taunt, but nobody repeats themselves quickly.
@@ -40,36 +38,16 @@ export function pickChatter(state, now, { bumps = [], near = [] } = {}) {
   return { line: { id, kind, n, text: RIVAL_CHATTER[id][kind][n], file: chatterFile(id, kind, n) }, state: next }
 }
 
-export function createChatter(baseUrl = '/') {
-  let ctx = null, gain = null, current = null, enabled = true
-  const buffers = new Map(), loading = new Map()
-  const load = file => {
-    if (!ctx || buffers.has(file) || loading.has(file)) return loading.get(file)
-    const p = fetch(`${baseUrl}audio/${file}`).then(r => r.ok ? r.arrayBuffer() : Promise.reject(new Error('missing')))
-      .then(d => ctx.decodeAudioData(d)).then(b => { buffers.set(file, b); return b }).catch(() => null)
-    loading.set(file, p)
-    return p
-  }
+export function createChatter(baseUrl = '/',preview=false) {
+  const speech=createSpeech(baseUrl,preview)
   return {
-    unlock() {
-      if (!ctx) {
-        ctx = getAudioContext(); if (!ctx) return
-        gain = ctx.createGain(); gain.gain.value = .85; gain.connect(ctx.destination)
-        // Warm every rival's first close-pass line so the first taunt is instant.
-        for (const id of Object.keys(RIVAL_CHATTER)) load(chatterFile(id, 'near', 0))
-      }
-      if (ctx.state === 'suspended') ctx.resume().catch(() => {})
-    },
-    setEnabled(value) { enabled = value; if (!value && current) { try { current.stop() } catch {} current = null } },
-    async say(line) {
-      if (!enabled || !ctx || !line) return false
-      const buffer = buffers.get(line.file) || await load(line.file)
-      if (!buffer || !enabled) return false
-      if (current) { try { current.stop() } catch {} }
-      const source = ctx.createBufferSource(); source.buffer = buffer; source.connect(gain); source.start()
-      source.onended = () => { if (current === source) current = null }
-      current = source
-      return true
+    unlock(){speech.unlock(Object.keys(RIVAL_CHATTER).map(id=>chatterFile(id,'near',0)))},
+    setEnabled:speech.setEnabled,
+    stop:speech.stop,
+    say(line){
+      if(!line||!Object.hasOwn(RIVAL_CHATTER,line.id))return false
+      if(!['near','bump'].includes(line.kind)||![0,1].includes(line.n))return false
+      return speech.play('rival',chatterFile(line.id,line.kind,line.n))
     },
   }
 }

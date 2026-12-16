@@ -64,7 +64,7 @@ export default function ShowdownGame({invitation,onExit}){
   const [hud,setHud]=useState({remaining:60,score:0,combo:1,smashes:0,jumps:0,speed:0,weather:'CLEAR'})
   const waves=isWaves(code)
   const pref=usePreferences()
-  useModeAudio({phase,countdown,speed:hud.speed,boosting:hud.boosting,notice:hud.notice})
+  useModeAudio({phase,countdown,speed:hud.speed,boosting:hud.boosting,notice:hud.notice,remaining:hud.remaining})
   useComboChime(hud.notice)
   const engineRef=useRef(null);if(!engineRef.current)engineRef.current=engineFor(code)
   const phaseRef=useRef(phase);phaseRef.current=phase

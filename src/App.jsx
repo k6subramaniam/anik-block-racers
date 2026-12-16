@@ -16,7 +16,8 @@ import { ZONES, RELICS } from './game/openWorld.js'
 import JourneyMap, {MissionButton} from './game/JourneyMap.jsx'
 import {findMission} from './game/expeditions.js'
 import { createAnnouncer, announcerClipFor, COUNTDOWN_CLIPS } from './game/announcer.js'
-import { createSoundEngine, sfxFor, RADIO_STATIONS, stationById, nextStation } from './game/sound.js'
+import {audioReady,musicScene} from './game/audioMix.js'
+import { createSoundEngine, sfxFor, RADIO_STATIONS, stationById, nextStation, readStation, saveStation } from './game/sound.js'
 import { createChatter } from './game/chatter.js'
 import { RIVALS } from './game/npcAI.js'
 import RaceMinimap from './game/RaceMinimap.jsx'
@@ -218,10 +219,12 @@ function WorldApp({onHome,challenge}){
   const sound=useRef(null);if(!sound.current)sound.current=createSoundEngine(import.meta.env.BASE_URL)
   const chatter=useRef(null);if(!chatter.current)chatter.current=createChatter(import.meta.env.BASE_URL)
   const [chat,setChat]=useState(null),chatTime=useRef(null)
-  const [station,setStation]=useState(()=>{try{return stationById(localStorage.getItem('anik-radio')).id}catch{return RADIO_STATIONS[0].id}})
+  const [station,setStation]=useState(readStation)
   const [nowPlaying,setNowPlaying]=useState(null),nowPlayingTime=useRef(null)
   const tuneRadio=useCallback(id=>{
+    saveStation(id)
     setStation(id);setPreferences({music:true})
+    window.dispatchEvent(new Event('anik-radio'))
     setNowPlaying({id:Math.random(),...stationById(id)})
     if(nowPlayingTime.current)clearTimeout(nowPlayingTime.current)
     nowPlayingTime.current=setTimeout(()=>setNowPlaying(null),2600)
@@ -342,10 +345,17 @@ function WorldApp({onHome,challenge}){
   useEffect(()=>{if(phase!=='finished'){setRecord(null);setAwards(null)}},[phase])
   useEffect(()=>{try{localStorage.setItem('anik-haptics',haptics?'on':'off')}catch{}},[haptics])
   useEffect(()=>{sound.current.setSfxEnabled(sfx);try{localStorage.setItem('anik-sfx',sfx?'on':'off')}catch{}},[sfx])
-  useEffect(()=>{sound.current.setStation(station);try{localStorage.setItem('anik-radio',station)}catch{}},[station])
+  useEffect(()=>{sound.current.setStation(station)},[station])
   useEffect(()=>()=>{if(nowPlayingTime.current)clearTimeout(nowPlayingTime.current)},[])
   useEffect(()=>{sound.current.setMusicEnabled(music);try{localStorage.setItem('anik-music',music?'on':'off')}catch{}},[music])
-  useEffect(()=>{sound.current.setMusicState(loaded,phase==='racing'||phase==='exploring'||phase==='countdown')},[loaded,phase])
+  const soundtrack=musicScene(phase,{boosting:hud.boostTimer>0,lap:hud.lap,laps:practice?1:LAPS_TO_WIN})
+  useEffect(()=>{sound.current.setMusicState(loaded,soundtrack)},[loaded,soundtrack])
+  useEffect(()=>{
+    if(['paused','building','ready','countdown'].includes(phase)){
+      announcer.current.stop()
+      chatter.current.stop()
+    }
+  },[phase])
   useEffect(()=>{sound.current.setEngine(hud.speed||0,hud.boostTimer>0,engine&&(phase==='racing'||phase==='exploring'),phase==='exploring'&&!hud.inWater?hud.zoneName:null)},[hud.speed,hud.boostTimer,hud.inWater,hud.zoneName,phase,engine])
   useEffect(()=>()=>{if(chatTime.current)clearTimeout(chatTime.current);sound.current.dispose();announcer.current.setEnabled(false);chatter.current.setEnabled(false)},[])
   useEffect(()=>{chatter.current.setEnabled(chatVoice)},[chatVoice])
@@ -353,7 +363,11 @@ function WorldApp({onHome,challenge}){
   useEffect(()=>{
     // Audio may only start after a user gesture; the first tap or key press unlocks it.
     const unlock=()=>{sound.current.unlock();announcer.current.unlock();chatter.current.unlock()}
-    const hidden=()=>{if(document.hidden){sound.current.suspend();announcer.current.suspend()}else{sound.current.resume();announcer.current.resume()}}
+    if(audioReady())unlock()
+    const hidden=()=>{
+      if(document.hidden){announcer.current.stop();chatter.current.stop();sound.current.suspend()}
+      else sound.current.resume()
+    }
     window.addEventListener('pointerdown',unlock);window.addEventListener('keydown',unlock);document.addEventListener('visibilitychange',hidden)
     return()=>{window.removeEventListener('pointerdown',unlock);window.removeEventListener('keydown',unlock);document.removeEventListener('visibilitychange',hidden)}
   },[])

@@ -30,7 +30,11 @@ const BASE = new URL(self.registration.scope).pathname;
 const MODEL = BASE + 'models/valley-63cf1bd3.glb';
 const PRECACHE = ${JSON.stringify(files, null, 2)}.map(path => BASE + path.slice(1));
 self.addEventListener('install', event => {
-  event.waitUntil(caches.open(SHELL).then(cache => cache.addAll(PRECACHE)).then(() => self.skipWaiting()));
+  // These recordings replaced silent files at the same paths. Revalidate
+  // them on installation even if the old HTTP cache has time left.
+  const requests = PRECACHE.map(path => path.startsWith(BASE + 'audio/chatter/')
+    ? new Request(path, {cache:'no-cache'}) : path);
+  event.waitUntil(caches.open(SHELL).then(cache => cache.addAll(requests)).then(() => self.skipWaiting()));
 });
 self.addEventListener('activate', event => {
   event.waitUntil((async () => {

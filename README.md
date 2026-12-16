@@ -2,6 +2,14 @@
 
 **Real playable 3D world** for Samsung Galaxy and modern Android browsers. Based on the original Higgsfield 3D Jutsu asset scene, updated with five themed zones and connecting roads. The game remains an original voxel racer, not a Minecraft/Mojang product.
 
+## v6.2 — Music and voices
+
+Open **Driver settings → Audio mix → Sound check** to hear the selected station, engine, a race call, a rival and pickup sounds together. Adjust four volume sliders and switch the announcer and rivals on or off independently. Your mix saves in this browser.
+
+**ANIK LIVE** plays *High Road*, an original 32-bar score. Race, boost, final lap, Explore and Sky Workshop arrangements share a beat. The closing 12 seconds of Bot Smash also get a more urgent arrangement. The previous version automatically saved Turbo FM on every visit to the world, so those profiles start with ANIK LIVE. Select Turbo FM again to keep it. Other saved stations carry over.
+
+The audio engine trims the original announcer clips, gives important calls priority and briefly lowers the other sounds during speech. A browser test checks the decoded level of all 40 voices and verifies sound output and muting in the settings preview.
+
 ## v6.1 — Sky Workshop
 
 Choose **Explore**, then **Build**. Park your kart and create a floating island on a 7 × 7 grid. Pick a material and tap a tile to place a block. Tap again to stack up to five blocks. Use **Remove** to take the top block off, **Undo** to reverse an edit, and **Turn** or **Top** to see behind tall stacks. **Drive** returns you to the kart.
@@ -82,28 +90,29 @@ The five **Battle Race circuits** (Blast, Canyon, Frost, Skybridge, Summit), and
 
 ### Rival chatter and wall recovery
 
-Each AI driver talks in their own Higgsfield voice (Seed Audio presets). They throw out a taunt when they pass close to you and complain when you bump into them. A speech bubble in their colour shows who's talking.
+Each rival has a distinct synthetic voice. The 28 recordings were made with Kokoro-82M v1.0 and the English presets below, then mastered for offline playback. They throw out a taunt when they pass close to you and complain when you bump into them. A speech bubble in their colour shows who's talking.
 
 | Rival | Voice | Close pass | Bump |
 |---|---|---|---|
-| BOLT | Benji | "Beep beep! Coming through!" | "Hey! Watch the paint job!" |
-| NOVA | Juno | "Catch me if you can, slowpoke!" | "Rude! I was here first!" |
-| PIXEL | Archie | "Lagging behind, are we?" | "Ouch! You glitched me!" |
-| BLAZE | Desmond | "Feel the heat!" | "You just bumped a legend!" |
-| VOLT | Ginger | "Zap! Out of my way!" | "Shocking driving!" |
-| ROSE | Isla | "Smell you later!" | "Watch the petals!" |
-| ONYX | Grady | "Quiet. Like a rock." | "I am a boulder. You bounce." |
+| BOLT | am_michael | "Beep beep! Coming through!" | "Hey! Watch the paint job!" |
+| NOVA | af_heart | "Catch me if you can, slowpoke!" | "Rude! I was here first!" |
+| PIXEL | bm_lewis | "Lagging behind, are we?" | "Ouch! You glitched me!" |
+| BLAZE | am_fenrir | "Feel the heat!" | "You just bumped a legend!" |
+| VOLT | af_bella | "Zap! Out of my way!" | "Shocking driving!" |
+| ROSE | af_sky | "Smell you later!" | "Watch the petals!" |
+| ONYX | am_onyx | "Quiet. Like a rock." | "I am a boulder. You bounce." |
 
-Each rival has two lines of each kind (`public/audio/chatter/`). Bumps speak straight away. Close passes need to be within 9 m, with at least 4.5 s between any two lines and 14 s before the same rival speaks again. It works in the main race and on the battle circuits, and **Settings → VOICES** turns it off together with the announcer.
+Each rival has two lines of each kind (`public/audio/chatter/`). Bump reactions take priority over nearby passes. Race announcements take priority over rivals. Close passes need to be within 9 m, with at least 4.5 s between any two lines and 14 s before the same rival speaks again. In Grand Prix and Battle Circuits you can mute **Rival voices** and keep their captions.
 
 Hitting a wall no longer bounces you backwards. Your kart glances off: it turns most of the way to run along the barrier, keeps about 70% of its speed, and is nudged back onto the road, so you can keep driving. This applies in both modes (`src/game/wallRecovery.js`).
 
 ### In-game radio
 
-Six stations. Press **N** or tap the radio icon to cycle through them, or pick one under **Settings → MUSIC**. A short card shows what's playing, and your choice is remembered.
+Seven stations. Press **N** or tap the radio icon to cycle through them, or pick one under **Driver settings → Audio mix**. A short card shows what's playing, and your choice is remembered.
 
 | Station | Genre | Source |
 |---|---|---|
+| ANIK LIVE | Adaptive arcade, 132 BPM | Original synthesized score |
 | TURBO FM | Electro racing, 120 BPM | Higgsfield (Seedance 2.0 Mini audio) |
 | NEON NIGHTS | Synthwave, 100 BPM | Higgsfield |
 | RIFF RADIO | Rock, 150 BPM | Higgsfield |
@@ -111,14 +120,14 @@ Six stations. Press **N** or tap the radio icon to cycle through them, or pick o
 | BASS DRIVE | Drum & bass, 172 BPM | Higgsfield |
 | 8-BIT ARCADE | Chiptune, 132 BPM | Synthesized live (no download) |
 
-Each Higgsfield track plays its intro once, then loops whole bars seamlessly (`public/audio/radio-*.mp3`, about 200 KB each). The next station is preloaded so switching is instant.
+Each Higgsfield track plays its intro once, then loops whole bars seamlessly (`public/audio/radio-*.mp3`, about 200 KB each). On first use, the game matches each file’s playback level and smooths its loop boundary. The decoded audio is reused on later visits.
 
 ### Engine, sound effects and music
 
 - **Engine:** a synthesized kart engine whose pitch, brightness and volume follow speed, with extra whine during turbo.
 - **Sound effects:** coins, turbo, wall and obstacle bumps, bot hits and smashes, checkpoint chimes, lap and finish fanfares, discovery and relic sparkles, water splashes and countdown beeps.
-- **Music:** an upbeat 120 BPM electronic racing track generated with Higgsfield (Seedance 2.0 Mini native audio; `public/audio/music.mp3`, 200 KB). A ~4 s intro plays once, then a 4-bar groove loops seamlessly. The music plays quietly on menus and pause and at full volume while racing. If the file can't load, a synthesized chiptune plays instead.
-- The engine and effects are synthesized live with Web Audio (`src/game/sound.js`), and everything shares one AudioContext with the announcer. Each layer can be turned off in Settings: **ENGINE & EFFECTS**, **MUSIC** and **ANNOUNCER VOICE**.
+- The selected station plays more quietly in menus and when paused. If a recording is unavailable the original synthesized score takes over.
+- A shared Web Audio mixer handles all four game modes. The recordings and synthesized instruments work offline after the home screen shows **Ready offline**.
 
 ## Controls
 

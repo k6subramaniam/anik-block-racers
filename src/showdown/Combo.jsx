@@ -1,7 +1,7 @@
 import React,{useEffect} from 'react'
 import {ArrowUp} from 'lucide-react'
 import {COMBO_TICKS, waveNames} from './waves.js'
-import {getAudioContext} from '../game/sound.js'
+import {getAudioContext,getMixer} from '../game/audioMix.js'
 import {getPreferences} from '../preferences.js'
 
 // A pentatonic cue rises with each link. Pause, replay and glancing hits do
@@ -17,7 +17,7 @@ export function useComboChime(notice) {
       gain.gain.setValueAtTime(.001,now)
       gain.gain.linearRampToValueAtTime(.11,now+.018)
       gain.gain.exponentialRampToValueAtTime(.001,now+.27)
-      tone.connect(gain).connect(ctx.destination)
+      tone.connect(gain).connect(getMixer(ctx).sfx)
       tone.start(now)
       tone.stop(now+.28)
     } catch { /* The countdown still communicates the same information visually. */ }

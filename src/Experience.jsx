@@ -5,6 +5,7 @@ import Home from './home/Home.jsx'
 import './showdown/styles.css'
 import './battle/styles.css'
 import './studio/studio.css'
+import {unlockAudio} from './game/audioMix.js'
 import {GameBoundary} from './GameBoundary.jsx'
 const Championship=React.lazy(()=>import('./cup/Championship.jsx'))
 const OriginalGame=React.lazy(()=>import('./App.jsx'))
@@ -25,6 +26,8 @@ export default function Experience(){
     return()=>window.removeEventListener('popstate',onPop)
   },[])
   const open=(next,options={})=>{
+    // Preserve the player's tap before the 3D mode loads asynchronously.
+    unlockAudio()
     const extra=next==='showdown'?{challenge:invitation.code,score:invitation.target}:{}
     history.pushState({view:next},'',urlForView(location.href,next,{...extra,...options}))
     setView(next);setVisit(v=>v+1)

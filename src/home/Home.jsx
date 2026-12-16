@@ -84,7 +84,7 @@ export default function Home({ onOpen }) {
         <PixelIcon name="invite"/><span><b>INVITE A FRIEND</b><small>Private race · one link</small></span><ChevronRight size={20} />
       </button>
       </div>
-      <div className="ar-cache-small">{offline} · v6.1</div>
+      <div className="ar-cache-small">{offline} · v6.2</div>
     </main>
     {career&&<Career onClose={()=>setCareer(false)}/>}
     {settings&&<SettingsDialog onClose={()=>setSettings(false)}/>}

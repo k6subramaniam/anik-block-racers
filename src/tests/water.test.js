@@ -1,3 +1,4 @@
+import {VOXEL_TREES,VOXEL_TREE_COLLIDERS} from '../game/voxelStyle.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {advanceWater,WATER_BODIES,WATER_DESTINATIONS,waterAt} from '../game/water.js'
@@ -77,5 +78,20 @@ test('lake fast-travel pads point the kart toward water, not away from it',()=>{
   const dx=-Math.sin(p.yaw),dz=-Math.cos(p.yaw)
   const toward=(lake.x-p.x)*dx+(lake.z-p.z)*dz
   assert.ok(toward>8,`${lake.id} must face its lake`)
+ }
+})
+
+test('lake travel and rescue points have a clear view past nearby trees',()=>{
+ for(const {id,rescue} of WATER_BODIES){
+  for(let step=0;step<=8;step++){
+   const x=rescue.x+step*Math.sin(rescue.yaw)
+   const z=rescue.z+step*Math.cos(rescue.yaw)
+   for(const tree of VOXEL_TREES)
+    assert.ok(Math.hypot(x-tree.x,z-tree.z)>tree.canopy*.55+1,id+' is blocked by '+tree.id)
+  }
+  const start=fastTravel(initialExploreState(),id)
+  const after=advanceExplore(start,{},1/60,VOXEL_TREE_COLLIDERS)
+  assert.equal(after.x,start.x)
+  assert.equal(after.z,start.z)
  }
 })

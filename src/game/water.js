@@ -1,7 +1,7 @@
 /** Playable lake footprints in metres (Three.js X/Z); water bodies are not solid obstacles. */
 export const WATER_BODIES=Object.freeze([
   {id:'blockhaven-pond',name:'BLOCKHAVEN POND',x:-117,z:41,rx:12.0,rz:8.3,level:.43,rescue:{x:-100,z:39,yaw:Math.PI/2}},
-  {id:'crystal-lake',name:'CRYSTAL LAKE',x:-56,z:-100,rx:20,rz:14.5,level:.43,rescue:{x:-32,z:-98,yaw:Math.PI/2}},
+  {id:'crystal-lake',name:'CRYSTAL LAKE',x:-56,z:-100,rx:20,rz:14.5,level:.43,rescue:{x:-33,z:-103.5,yaw:Math.PI/2}},
   {id:'blue-lagoon',name:'BLUE LAGOON',x:52,z:88,rx:22,rz:17,level:.43,rescue:{x:52,z:66,yaw:Math.PI}},
 ])
 export const WATER_DESTINATIONS=Object.freeze(WATER_BODIES.map(b=>({id:b.id,name:b.name,label:'Drive into the lake · auto-rescue',icon:'≈',color:'#64dfff',spawn:b.rescue})))

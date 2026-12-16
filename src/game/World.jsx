@@ -26,7 +26,7 @@ import {makeVillagers,advanceVillagers,nearbyVillager,talkToVillager} from './vi
 import {environmentAt} from './environment.js'
 import {SkyAndWeather,WaterWorld,WeatherParticles} from './WorldAtmosphere.jsx'
 import BlockSky from './BlockSky.jsx'
-import {VoxelLandscape,voxelizeSceneMaterials} from './VoxelVisuals.jsx'
+import {VoxelLandscape,voxelizeSceneMaterials,kartSightline} from './VoxelVisuals.jsx'
 import {VOXEL_TREE_COLLIDERS} from './voxelStyle.js'
 import FrontierWorld from './FrontierWorld.jsx'
 import {buildObstacleIndex, nearbyObstacles} from './frontier.js'
@@ -409,6 +409,12 @@ function LoadedLevel(props){
   const npcRef=useRef(makeNpcs(props.mode))
   const villagerRef=useRef(makeVillagers())
   const playerRef=props.environmentPlayerRef
+  const kartCenter=useMemo(()=>({value:new THREE.Vector3()}),[])
+  const sightline=useMemo(()=>kartSightline(kartCenter),[kartCenter])
+  useFrame(()=>{
+    const p=playerRef.current
+    kartCenter.value.set(p.x,1.15-1.55*(p.submersion||0),p.z)
+  })
   const battleRef=useRef(initialBattle()),battleEnabledRef=useRef(false)
   useEffect(()=>{
     track.traverse(child=>{if(child.isMesh) child.castShadow=!!props.budget.objectsCastShadows && (child.name.startsWith('CASTLE_')||child.name.includes('crown')||child.name.includes('hood'))})
@@ -418,10 +424,10 @@ function LoadedLevel(props){
   return <>
     <primitive object={track} />
     <RaceCircuit coins={props.practice?PRACTICE_COINS:COINS} spent={props.mode==='race'?lastCoinTick:null} />
-    <VoxelLandscape budget={props.budget} />
+    <VoxelLandscape sightline={sightline} budget={props.budget} />
     {props.mode==='explore'&&props.workshop&&(props.phase==='building'||props.cameraMode!=='aerial')&&<SkyPlot active={props.phase==='building'} plot={props.workshop}/>}
     <OpenWorldDecor />
-    <FrontierWorld playerRef={playerRef} budget={props.budget}/>
+    <FrontierWorld sightline={sightline} playerRef={playerRef} budget={props.budget}/>
     <WaterWorld clockRef={props.weatherClockRef} playerRef={playerRef} phase={props.phase} mode={props.mode}/>
     {!props.practice&&<NpcActors key={props.mode} npcRef={npcRef} playerRef={playerRef} kartSource={kart} mode={props.mode} />}
     {props.mode==='explore' && <VoxelVillagers villagerRef={villagerRef} playerRef={playerRef} mode={props.mode} phase={props.phase} />}

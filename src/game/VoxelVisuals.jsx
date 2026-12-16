@@ -66,8 +66,31 @@ export function voxelizeSceneMaterials(...scenes) {
   return { materials: materials.size, textures: textures.size,
     dispose: () => { for(const g of facades.values())g.dispose(); for (const m of materials.values()) m.dispose(); for (const t of textures.values()) t.dispose() } }
 }
+// Cut a pixel-stepped sightline through scenery between the chase camera
+// and the kart. Depth testing and physical obstacles stay intact. We keep
+// the normal Lambert shader and the same instanced draw on every device.
+export function kartSightline(kart){
+  return shader=>{
+    shader.uniforms.uKart=kart
+    shader.fragmentShader='uniform vec3 uKart;\n'+shader.fragmentShader.replace(
+      '#include <clipping_planes_fragment>',`
+      #include <clipping_planes_fragment>
+      if(cameraPosition.y<16.0 && vViewPosition.z<18.0){
+        vec3 car=-(viewMatrix*vec4(uKart,1.)).xyz;
+        float t=vViewPosition.z/max(car.z,.01);
+        if(t<1. && car.z>0.){
+          vec2 offset=vViewPosition.xy-t*car.xy;
+          float r=length(offset*vec2(.52,.41))/max(t,.52);
+          vec2 pixel=floor(gl_FragCoord.xy/3.);
+          float stipple=fract(dot(pixel,vec2(.375,.625)));
+          if(r<.94+.38*stipple)discard;
+        }
+      }`)
+  }
+}
+
 /** A single instanced draw per texture. All scale and color data is static. */
-export function BlockBatch({items,texture,name,shade=false}) {
+export function BlockBatch({items,texture,name,shade=false,sightline}) {
   const ref=useRef(null)
   React.useLayoutEffect(()=>{
     const mesh=ref.current
@@ -81,6 +104,9 @@ export function BlockBatch({items,texture,name,shade=false}) {
     if(mesh.instanceColor)mesh.instanceColor.needsUpdate=true
     mesh.computeBoundingSphere()
   },[items,shade])
+  React.useLayoutEffect(()=>{
+    if(sightline&&ref.current)ref.current.material.onBeforeCompile=sightline
+  },[sightline,items.length])
   if(!items.length)return null
   return <instancedMesh ref={ref} name={name} args={[null,null,items.length]}>
     <boxGeometry/>
@@ -88,7 +114,7 @@ export function BlockBatch({items,texture,name,shade=false}) {
       <meshLambertMaterial map={texture} flatShading/>}
   </instancedMesh>
 }
-export function VoxelLandscape({ budget }) {
+export function VoxelLandscape({ budget,sightline }) {
   const eco=budget?.tier==='eco'
   const parts=useMemo(()=>gardenParts(eco),[eco])
   const textures = useMemo(() => ({
@@ -106,6 +132,6 @@ export function VoxelLandscape({ budget }) {
       <planeGeometry args={[tile.w,tile.h]}/>
       <meshLambertMaterial color={tile.color} map={tile.texture} polygonOffset polygonOffsetFactor={-1}/>
     </mesh>)}
-    {Object.entries(parts).map(([key,items])=><BlockBatch key={key} items={items} name={'VOXEL_'+key} texture={textures[key]} shade={key==='shadows'}/>)}
+    {Object.entries(parts).map(([key,items])=><BlockBatch key={key} items={items} name={'VOXEL_'+key} texture={textures[key]} sightline={key==='blooms'||key==='shadows'?null:sightline} shade={key==='shadows'}/>)}
   </group>
 }

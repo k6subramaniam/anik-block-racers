@@ -112,12 +112,12 @@ function TimberTrail({road:r}){
     <mesh position={[0,.011,0]}><boxGeometry args={[length,.007,.22]}/><meshBasicMaterial color="#f3d99c"/></mesh>
   </group>
 }
-export default function FrontierWorld({playerRef,budget}){
+export default function FrontierWorld({playerRef,budget,sightline}){
   const resources=useMemo(()=>{
     const textures={grass:createPixelTexture('grass',196,166),snow:createPixelTexture('ice',196,166),sand:createPixelTexture('sand',196,166),rock:createPixelTexture('dirt',196,166),oak:createPixelTexture('log',1,4),leaves:createPixelTexture('leaves',2,2),stone:createPixelTexture('sandstone',2,2)}
-    const m=map=>new THREE.MeshLambertMaterial({map})
+    const m=map=>Object.assign(new THREE.MeshLambertMaterial({map}),{onBeforeCompile:sightline})
     return {textures,materials:{wood:m(textures.oak),leaf:m(textures.leaves),stone:m(textures.stone)}}
-  },[])
+  },[sightline])
   useEffect(()=>()=>{Object.values(resources.textures).forEach(t=>t.dispose());Object.values(resources.materials).forEach(m=>m.dispose())},[resources])
   const roots=useRef(new Map()),cooldown=useRef(0)
   const register=useMemo(()=>((id,node)=>{if(node)roots.current.set(id,node);else roots.current.delete(id)}),[])

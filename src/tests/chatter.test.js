@@ -22,7 +22,7 @@ test('a bump speaks at once; a close pass waits its turn; nobody repeats too soo
  assert.equal(pickChatter(initialChatter(),0,{near:[{id:'nova',distance:CHATTER_RULES.nearDistance+1}]}).line,null,'too far away')
  assert.equal(pickChatter(initialChatter(),0,{bumps:['unknown']}).line,null)
 })
-test('every chatter line ships as a short Higgsfield voice clip',async()=>{
+test('every chatter line ships as a compact offline recording',async()=>{
  const {statSync}=await import('node:fs'),{join,resolve}=await import('node:path')
  const root=resolve(import.meta.dirname,'../..')
  for(const [id,c] of Object.entries(RIVAL_CHATTER))for(const kind of ['near','bump'])c[kind].forEach((_,n)=>{

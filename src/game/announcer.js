@@ -2,7 +2,7 @@
 // Clips live in public/audio and are decoded once into Web Audio buffers so that
 // playback is instant and never blocks the render loop.
 import { LAPS_TO_WIN } from './track.js'
-import { getAudioContext } from './sound.js'
+import {createSpeech} from './speech.js'
 
 export const ANNOUNCER_CLIPS = {
   three: 'three.mp3',
@@ -31,6 +31,7 @@ export function announcerClipFor(event, race = {}) {
     case 'checkpoint-2': return 'checkpoint'
     case 'lap': return race.lap >= LAPS_TO_WIN ? 'final-lap' : 'lap'
     case 'finished': return 'finish'
+    case 'item-turbo':
     case 'boost': return 'turbo'
     case 'npc-smash': return 'smash'
     case 'discovery': return 'discovery'
@@ -45,55 +46,18 @@ export function shouldPlay(clip, now, lastPlayed = {}) {
   return lastPlayed[clip] == null || now - lastPlayed[clip] >= gap
 }
 
-export function createAnnouncer(baseUrl = '/') {
-  let ctx = null, gain = null, current = null, enabled = true, loading = null
-  const buffers = {}, lastPlayed = {}
-
-  function load() {
-    if (loading || !ctx) return loading
-    loading = Promise.all(Object.entries(ANNOUNCER_CLIPS).map(async ([name, file]) => {
-      try {
-        const response = await fetch(`${baseUrl}audio/${file}`)
-        if (!response.ok) return
-        buffers[name] = await ctx.decodeAudioData(await response.arrayBuffer())
-      } catch { /* A missing clip simply stays silent. */ }
-    }))
-    return loading
-  }
-
+export function createAnnouncer(baseUrl = '/',preview=false) {
+  const speech=createSpeech(baseUrl,preview)
+  const lastPlayed={}
   return {
-    // Browsers only allow audio after a user gesture, so call this from one.
-    unlock() {
-      if (!ctx) {
-        ctx = getAudioContext()
-        if (!ctx) return
-        gain = ctx.createGain()
-        gain.gain.value = 0.9
-        gain.connect(ctx.destination)
-      }
-      if (ctx.state === 'suspended') ctx.resume().catch(() => {})
-      load()
-    },
-    setEnabled(value) {
-      enabled = value
-      if (!value && current) { try { current.stop() } catch {} current = null }
-    },
-    play(clip) {
-      if (!enabled || !ctx || !buffers[clip]) return false
-      const now = performance.now()
-      if (!shouldPlay(clip, now, lastPlayed)) return false
-      lastPlayed[clip] = now
-      // One voice at a time: a new call cuts off the previous one.
-      if (current) { try { current.stop() } catch {} }
-      const source = ctx.createBufferSource()
-      source.buffer = buffers[clip]
-      source.connect(gain)
-      source.onended = () => { if (current === source) current = null }
-      source.start()
-      current = source
+    unlock(){speech.unlock(Object.values(ANNOUNCER_CLIPS))},
+    setEnabled:speech.setEnabled,
+    stop:speech.stop,
+    play(clip){
+      const now=performance.now()
+      if(!shouldPlay(clip,now,lastPlayed)||!speech.play(clip,ANNOUNCER_CLIPS[clip]))return false
+      lastPlayed[clip]=now
       return true
-    },
-    suspend() { ctx?.suspend?.().catch(() => {}) },
-    resume() { if (ctx?.state === 'suspended') ctx.resume().catch(() => {}) },
+    }
   }
 }

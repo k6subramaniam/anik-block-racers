@@ -119,11 +119,7 @@ export default function BattleGame({onExit,cup}){
   const pref=usePreferences()
   const chatter=useRef(null);if(!chatter.current)chatter.current=createChatter(import.meta.env.BASE_URL)
   const [chat,setChat]=useState(null),chatTimer=useRef(null)
-  useEffect(()=>{
-    const unlock=()=>chatter.current.unlock()
-    window.addEventListener('pointerdown',unlock);window.addEventListener('keydown',unlock)
-    return()=>{window.removeEventListener('pointerdown',unlock);window.removeEventListener('keydown',unlock);if(chatTimer.current)clearTimeout(chatTimer.current)}
-  },[])
+  useEffect(()=>()=>{if(chatTimer.current)clearTimeout(chatTimer.current)},[])
   const onChat=useCallback(line=>{
     const a=engineRef.current.state.actors.find(x=>x.id===line.id)
     chatter.current.say(line)
@@ -131,7 +127,7 @@ export default function BattleGame({onExit,cup}){
     if(chatTimer.current)clearTimeout(chatTimer.current)
     chatTimer.current=setTimeout(()=>setChat(null),2600)
   },[])
-  useModeAudio({phase,countdown:count,speed:hud.speed,boosting:hud.turbo>0,notice:hud.notice,chatter:chatter.current})
+  useModeAudio({phase,countdown:count,speed:hud.speed,boosting:hud.turbo>0,notice:hud.notice,lap:hud.lap,laps:hud.laps,chatter:chatter.current})
   const budget=useAdaptiveBudget(quality,phase==='racing')
   const start=useCallback(()=>{
     if(!ready||!['lobby','results','paused'].includes(phaseRef.current)||!room.canStart||studio||settings)return

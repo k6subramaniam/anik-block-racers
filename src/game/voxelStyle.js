@@ -7,17 +7,21 @@ import { WATER_BODIES } from './water.js'
 
 export const PIXEL_SIZE = 16
 export const VOXEL_TERRAIN = Object.freeze([
-  { id: 'meadow', x: 0, z: 0, w: 312, h: 264, y: .040, color: '#548e36', type: 'grass' },
+  { id: 'meadow', x: 0, z: 0, w: 312, h: 264, y: .040, color: '#75b34b', type: 'grass' },
   { id: 'neon', x: 86, z: -58, w: 105, h: 113, y: .050, color: '#566e80', type: 'stone' },
   { id: 'crystal', x: -86, z: -58, w: 105, h: 113, y: .050, color: '#84bbbf', type: 'ice' },
   { id: 'canyon', x: -86, z: 66, w: 105, h: 105, y: .050, color: '#d7ad66', type: 'sand' },
   { id: 'ember', x: 86, z: 66, w: 105, h: 105, y: .050, color: '#72575b', type: 'basalt' },
-  { id: 'grove', x: 0, z: -110, w: 56, h: 37, y: .058, color: '#50954b', type: 'leaves' },
+  { id: 'grove', x: 0, z: -110, w: 56, h: 37, y: .058, color: '#61b159', type: 'grass' },
   { id: 'blockhaven', x: -77, z: 0, w: 92, h: 94, y: .062, color: '#67ac47', type: 'grass' },
 ])
 
 const PALETTES = Object.freeze({
   grass: [244, 218, 236, 254, 204, 228, 241, 219, 248],
+  log: [185, 222, 197, 236, 248, 177, 224, 246],
+  planks: [217, 226, 244, 223, 242, 252],
+  sandstone: [209, 247, 239, 234, 212, 232, 244],
+  grassSide: [176, 195, 225, 238, 245, 213],
   dirt: [214, 233, 246, 193, 221, 240, 207, 232],
   stone: [216, 232, 244, 200, 226, 251, 211, 238],
   cobble: [191, 234, 244, 210, 253, 226, 205, 239],
@@ -41,31 +45,98 @@ function mixHash(x, y, seed) {
   return (h ^ (h >>> 16)) >>> 0
 }
 
-/** Opaque deterministic greyscale; tint with the model's own color.
- * Four-pixel motifs are deliberate so the pixel work stays visible on Samsung.
- */
+/** Source pixels are authored from the bottom row upwards. Grain follows the
+ * material. Broad patches sit under the small flecks, so relief survives mipmaps. */
 export function pixelTileData(kind = 'stone', size = PIXEL_SIZE, seed = 1987) {
   if (!Number.isInteger(size) || size < 4 || size > 64) throw new RangeError('pixel tile size must be 4..64')
   const palette = PALETTES[kind] || PALETTES.stone
-  const data = new Uint8Array(size * size * 4)
+  const data = new Uint8ClampedArray(size * size * 4)
   for (let y = 0; y < size; y++) {
     for (let x = 0; x < size; x++) {
-      const noise = mixHash(x, y, seed)
-      let shade = palette[noise % palette.length]
-      // Planks, cobblestones and roof shingles show crisp inset seams.
-      if (kind === 'oak' && y % 5 === 0) shade = 162
-      if (kind === 'brick' && (y % 5 === 0 || (x + (Math.floor(y / 5) % 2) * 4) % 8 === 0)) shade = 169
-      if (kind === 'cobble' && (x % 5 === 0 || y % 5 === 0)) shade = 168
-      if (kind === 'road' && (x % 7 === 0 && y % 5 !== 0)) shade = 181
-      if (kind === 'glass' && (x % 7 === 0 || y % 7 === 0)) shade = 174
-      if (kind === 'sand' && noise % 11 === 0) shade = 183
-      if (kind === 'leaves' && noise % 9 === 0) shade = 143
-      if (kind === 'basalt' && noise % 7 === 0) shade = 151
-      const j = (y * size + x) * 4
-      data[j] = shade
-      data[j + 1] = shade
-      data[j + 2] = shade
-      data[j + 3] = 255
+      const noise = mixHash(x,y,seed)
+      const patch = mixHash(x>>1,y>>1,seed)
+      const deposit = mixHash(x>>2,(y+(x>>2))>>2,seed)
+      const grain = mixHash(x,y>>2,seed)
+      let shade = palette[noise%palette.length]*.25 + palette[patch%palette.length]*.75
+      let r=1,g=1,b=1
+      switch(kind){
+        case 'grass':
+          shade += (deposit%5)*5-10
+          if(grain%13===0)shade-=19
+          if(patch%7===0){r=.91;b=.97}
+          else if(patch%5===0){g=.98;b=.85}
+          break
+        case 'grassSide': {
+          const depth=size-1-y
+          const hem=Math.floor(size*.2)+mixHash(x>>1,0,seed)%3+(grain%5===0?1:0)
+          if(depth<hem){
+            r=.44;g=.78;b=.3
+            if(depth===hem-1)shade*=.73
+          }else{
+            r=.68;g=.46;b=.31
+            if(depth<hem+2||y===0)shade*=.76
+            if(patch%9===0){r=.56;g=.5;b=.43}
+          }
+          break
+        }
+        case 'log':
+          shade=palette[grain%palette.length]*.66+palette[mixHash(x,0,seed)%palette.length]*.34
+          if(x%5===0&&grain%4)shade-=48
+          break
+        case 'planks': case 'oak':
+          shade=233+(mixHash(x>>2,y,seed)%24)-12
+          if(y%4===0)shade=162
+          else if((x+((y>>2)%2)*8)%16===0)shade=174
+          else if(y%4===1)shade+=13
+          break
+        case 'cobble':
+          if(x%5===0||y%5===0)shade=168
+          else if(x%5===1||y%5===4)shade+=16
+          break
+        case 'brick': case 'sandstone':
+          if(kind==='sandstone')shade=shade*.45+palette[mixHash(x>>3,y,seed)%palette.length]*.55
+          if(y%4===0||(x+((y>>2)%2)*4)%8===0)shade=kind==='brick'?158:185
+          else if(y%4===3)shade+=18
+          break
+        case 'road':
+          shade=223+(patch%23)-10+(deposit%17)-8
+          if(noise%29===1)shade-=32
+          break
+        case 'glass':
+          if(x%8===0||y%8===0)shade=161
+          else if((x-y+size)%8===3)shade=255
+          break
+        case 'ice':
+          if((x-y+(y>>2)+size)%13===0)shade=255
+          if(patch%5===0){r=.83;g=.93}
+          break
+        case 'leaves':
+          if(patch%6===0||noise%13===0){shade*=.68;b=.85}
+          else if(noise%4===1){r=.87;shade+=22}
+          break
+        case 'dirt': case 'basalt': case 'stone': case 'sand':
+          if(deposit%7===0)shade-=20
+          if(noise%13===0)shade-=31
+          break
+      }
+      const j=(y*size+x)*4
+      data[j]=shade*r;data[j+1]=shade*g;data[j+2]=shade*b;data[j+3]=255
+    }
+  }
+  return new Uint8Array(data.buffer)
+}
+
+/** A four-by-four quilt avoids repeating an identical fleck every few metres. */
+export function groundPixels(kind){
+  const n=PIXEL_SIZE,span=n*4
+  const data=new Uint8Array(span*span*4)
+  for(let i=0;i<16;i++){
+    const tile=pixelTileData(kind,n,1753+i)
+    const brightness=[1,.95,.99,.93,.97,1,.94,.99,1,.98,.95,.98,.94,.99,.97,1][i]
+    for(let y=0;y<n;y++)for(let x=0;x<n;x++){
+      const src=(y*n+x)*4,dst=((y+(i>>2)*n)*span+x+(i%4)*n)*4
+      for(let c=0;c<3;c++)data[dst+c]=Math.round(tile[src+c]*brightness)
+      data[dst+3]=255
     }
   }
   return data
@@ -74,6 +145,12 @@ export function pixelTileData(kind = 'stone', size = PIXEL_SIZE, seed = 1987) {
 export function classifyVoxelSurface(materialName = '', meshName = '') {
   const mat = String(materialName).toLowerCase(), mesh = String(meshName).toLowerCase()
   const both = `${mat} ${mesh}`
+  if (/prefab_kart/.test(mesh)) return /visor|glass/.test(both)?'glass':'wool'
+  if (/trunk|bark/.test(both)) return 'log'
+  if (/grass|meadow/.test(both)) return 'grass'
+  if (/earth|dirt/.test(both)) return 'dirt'
+  if (/sandstone/.test(both)) return 'sandstone'
+  if (/explore_path/.test(both)) return 'cobble'
   if (/windshield|window|visor|glass/.test(both)) return 'glass'
   if (/lava|magma|fire|glow|neon|rune|light|gold/.test(both)) return 'glow'
   if (/ice|snow|crystal|glacier|frost/.test(both)) return 'ice'

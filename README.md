@@ -2,6 +2,14 @@
 
 **Real playable 3D world** for Samsung Galaxy and modern Android browsers. Based on the original Higgsfield 3D Jutsu asset scene, updated with five themed zones and connecting roads. The game remains an original voxel racer, not a Minecraft/Mojang product.
 
+## v6.1 — Sky Workshop
+
+Choose **Explore**, then **Build**. Park your kart and create a floating island on a 7 × 7 grid. Pick a material and tap a tile to place a block. Tap again to stack up to five blocks. Use **Remove** to take the top block off, **Undo** to reverse an edit, and **Turn** or **Top** to see behind tall stacks. **Drive** returns you to the kart.
+
+On a keyboard, use the arrows to move, 1–6 to choose a material, Space to build, Delete to remove a block, Z to undo and Escape to drive. Your island saves in this browser on this device, separately from racing progress. It stays clear of the roads.
+
+All four modes have new pixel artwork, block clouds and a more detailed kart. Explore adds terraced scenery and new foliage. The racing modes have new paving, gates and trackside markers. The workshop and the different driving surfaces have their own sounds.
+
 ## v6.0 — Championships and careers
 
 Pick **Championship** on Home to enter the three-race Rookie Cup or the five-race World Tour. The game saves standings on this browser after each finish. A podium earns the Cup gold suit. **Career** shows goals, awards, vehicle tuning and cosmetic unlocks. Garage tuning applies to solo Battle races, including championships. Both players use stock performance in private races.

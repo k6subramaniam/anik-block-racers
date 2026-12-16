@@ -2,7 +2,7 @@
   "id": "./",
   "name": "ANIK Block Racers",
   "short_name": "ANIK Racers",
-  "description": "Race two championships, challenge a friend, tackle Bot Smash waves and discover ten districts. Earn medals and customize your kart in ANIK Block Racers.",
+  "description": "Race a friend, smash bots and explore ten districts in ANIK Block Racers. Park your kart and build a floating island in Sky Workshop.",
   "start_url": "./?source=pwa",
   "scope": "./",
   "display": "standalone",

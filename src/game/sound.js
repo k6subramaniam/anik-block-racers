@@ -2,6 +2,7 @@
 // The engine and effects are synthesized with Web Audio. Music is a Higgsfield-generated
 // loop (public/audio/music.mp3); the synthesized chiptune plays if that file cannot load.
 import { MAX_SPEED } from './simulation.js'
+import { fillTread, playBlockImpact, treadParams } from './blockAudio.js'
 
 let sharedCtx = null
 // One AudioContext for the whole game; mobile browsers limit how many may exist.
@@ -32,6 +33,7 @@ export const SFX_FOR_EVENT = {
   travel: 'sparkle',
   'water-splash': 'splash',
   'item-pickup': 'sparkle',
+  'turbo-pickup': 'crystal',
   'item-turbo': 'boost',
   'item-shield': 'chime',
   'rocket-launch': 'rocket',
@@ -111,7 +113,7 @@ export function createSoundEngine(baseUrl = '/') {
     osc.stop(t + duration + 0.02)
   }
 
-  function burst({ start = 0, duration = 0.25, volume = 0.3, filter = 'lowpass', from = 1800, to = 200 }) {
+  function burst({ start = 0, offset = 0, duration = 0.25, volume = 0.3, filter = 'lowpass', from = 1800, to = 200 }) {
     const t = ctx.currentTime + start
     const src = ctx.createBufferSource(), f = ctx.createBiquadFilter(), env = ctx.createGain()
     src.buffer = noise()
@@ -121,25 +123,61 @@ export function createSoundEngine(baseUrl = '/') {
     env.gain.setValueAtTime(volume, t)
     env.gain.exponentialRampToValueAtTime(0.0001, t + duration)
     src.connect(f).connect(env).connect(sfxBus)
-    src.start(t)
+    src.start(t, offset)
     src.stop(t + duration + 0.02)
   }
 
+  // A mellow fundamental and a shorter, slightly sharp upper partial.
+  function bell(frequency, start, duration, volume) {
+    tone({ type:'sine', from:frequency, start, duration, volume })
+    tone({ type:'triangle', from:frequency * 2.012, start, duration:duration * .53, volume:volume * .28 })
+  }
   const SFX = {
-    coin: () => { tone({ from: 988, duration: 0.07, volume: 0.12 }); tone({ from: 1319, start: 0.07, duration: 0.16, volume: 0.12 }) },
+    coin: () => { bell(784, 0, .16, .16); bell(1175, .06, .27, .145) },
+    crystal: () => {
+      tone({ type:'triangle', from:196, to:392, duration:.19, volume:.09 })
+      bell(659, 0, .23, .12); bell(988, .043, .31, .11); bell(1319, .092, .4, .105)
+    },
     boost: () => { tone({ type: 'sawtooth', from: 180, to: 900, duration: 0.45, volume: 0.13 }); burst({ duration: 0.5, volume: 0.12, filter: 'bandpass', from: 600, to: 3000 }) },
     bump: () => { tone({ type: 'triangle', from: 140, to: 50, duration: 0.18, volume: 0.35 }); burst({ duration: 0.16, volume: 0.25, from: 900, to: 120 }) },
     hit: () => { tone({ type: 'square', from: 260, to: 90, duration: 0.14, volume: 0.16 }); burst({ duration: 0.12, volume: 0.2, from: 2500, to: 400 }) },
     smash: () => { burst({ duration: 0.55, volume: 0.4, from: 3000, to: 80 }); tone({ type: 'triangle', from: 110, to: 40, duration: 0.5, volume: 0.35 }); [784, 988, 1175].forEach((f, i) => tone({ from: f, start: 0.12 + i * 0.06, duration: 0.1, volume: 0.08 })) },
-    chime: () => { tone({ type: 'triangle', from: 880, duration: 0.12, volume: 0.18 }); tone({ type: 'triangle', from: 1175, start: 0.1, duration: 0.24, volume: 0.18 }) },
+    chime: () => { bell(523, 0, .31, .17); bell(784, .096, .47, .155) },
     fanfare: () => { [523, 659, 784, 1047].forEach((f, i) => tone({ from: f, start: i * 0.09, duration: i === 3 ? 0.42 : 0.1, volume: 0.13 })) },
-    sparkle: () => { [1047, 1319, 1568, 2093].forEach((f, i) => tone({ type: 'triangle', from: f, start: i * 0.055, duration: 0.16, volume: 0.09 })) },
+    sparkle: () => { [523, 784, 988, 1319].forEach((f, i) => bell(f, i * .055, .32 + i * .045, .135 - i * .012)) },
     splash: () => { burst({ duration: 0.7, volume: 0.35, filter: 'bandpass', from: 2400, to: 300 }); tone({ type: 'sine', from: 320, to: 90, duration: 0.3, volume: 0.15 }) },
     countLow: () => tone({ from: 440, duration: 0.18, volume: 0.14 }),
     countHigh: () => tone({ from: 880, duration: 0.4, volume: 0.16 }),
     rocket: () => { burst({ duration: 0.6, volume: 0.22, filter: 'bandpass', from: 900, to: 3800 }); tone({ type: 'sawtooth', from: 220, to: 660, duration: 0.5, volume: 0.07 }) },
     spin: () => { tone({ type: 'triangle', from: 620, to: 140, duration: 0.55, volume: 0.16 }); burst({ duration: 0.4, volume: 0.15, from: 2000, to: 300 }) },
     tune: () => { burst({ duration: 0.28, volume: 0.16, filter: 'bandpass', from: 4200, to: 900 }); tone({ type: 'sine', from: 1400, to: 700, duration: 0.18, volume: 0.05 }) },
+  }
+
+  let lastImpact = -Infinity, lastBump = -Infinity, tread = null
+  function onBlock({ detail }) {
+    if (!detail || !sfxOn || ctx.state !== 'running' || ctx.currentTime - lastImpact < .04) return
+    lastImpact = ctx.currentTime
+    playBlockImpact(detail, tone, burst)
+  }
+  function setTread(zone, speed) {
+    if (!zone && !tread) return
+    const { volume, cutoff, rate } = treadParams(zone, speed)
+    if (!tread && volume) {
+      const src = ctx.createBufferSource(), filter = ctx.createBiquadFilter(), gain = ctx.createGain()
+      src.buffer = ctx.createBuffer(1, 2 * ctx.sampleRate, ctx.sampleRate)
+      fillTread(src.buffer.getChannelData(0), ctx.sampleRate)
+      src.loop = true
+      filter.type = 'lowpass'
+      gain.gain.value = 0
+      src.connect(filter).connect(gain).connect(sfxBus)
+      src.start()
+      tread = {src, filter, gain}
+    }
+    if (!tread) return
+    const t = ctx.currentTime
+    tread.gain.gain.setTargetAtTime(volume, t, volume ? .075 : .024)
+    tread.filter.frequency.setTargetAtTime(cutoff, t, .09)
+    tread.src.playbackRate.setTargetAtTime(rate, t, .08)
   }
 
   function startEngine() {
@@ -226,17 +264,23 @@ export function createSoundEngine(baseUrl = '/') {
         sfxBus = ctx.createGain(); sfxBus.gain.value = sfxOn ? 1 : 0; sfxBus.connect(master)
         musicBus = ctx.createGain(); musicBus.gain.value = 0.16; musicBus.connect(master)
         startEngine()
+        window.addEventListener('anik:block', onBlock)
       }
       if (ctx.state === 'suspended') ctx.resume().catch(() => {})
       updateMusic()
     },
     play(name) {
       if (!ctx || !sfxOn || !SFX[name] || ctx.state !== 'running') return false
+      if (name === 'bump') {
+        if (ctx.currentTime - lastBump < .18) return false
+        lastBump = ctx.currentTime
+      }
       SFX[name]()
       return true
     },
-    setEngine(speed, boosting, running) {
+    setEngine(speed, boosting, running, zone = null) {
       if (!engine) return
+      setTread(running ? zone : null, speed)
       const p = engineParams(speed, boosting), t = ctx.currentTime
       engine.osc.frequency.setTargetAtTime(p.frequency, t, 0.08)
       engine.sub.frequency.setTargetAtTime(p.frequency / 2, t, 0.08)
@@ -269,6 +313,8 @@ export function createSoundEngine(baseUrl = '/') {
       musicActive = false
       stopMusic()
       if (engine) {engine.osc.stop(); engine.sub.stop(); engine = null}
+      if (tread) {tread.src.stop(); tread = null}
+      if (master) window.removeEventListener('anik:block', onBlock)
       master?.disconnect()
       master = null
     },

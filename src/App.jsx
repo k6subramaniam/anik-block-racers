@@ -1,3 +1,4 @@
+import {BuildButton,WorkshopControls,useWorkshop} from './build/Workshop.jsx'
 import {PlayerOptions,usePreferences} from './PlayerOptions.jsx'
 import {setPreferences} from './preferences.js'
 import {useAdaptiveBudget} from './game/adaptive.js'
@@ -52,6 +53,7 @@ function useKeyboard(inputs, callbacks){
   useEffect(()=>{
     const maps={KeyW:'forward',ArrowUp:'forward',KeyS:'backward',ArrowDown:'backward',KeyA:'left',ArrowLeft:'left',KeyD:'right',ArrowRight:'right',Space:'drift'}
     const down=e=>{
+      if(actions.current.building)return
       if(actions.current.showMap){
         if(e.code==='Escape'||e.code==='KeyM'){
           e.preventDefault()
@@ -71,7 +73,7 @@ function useKeyboard(inputs, callbacks){
       if(e.code==='KeyT'){e.preventDefault();actions.current.talk()}
       if(e.code==='KeyN'){e.preventDefault();actions.current.nextStation()}
     }
-    const up=e=>{if(maps[e.code]){e.preventDefault();inputs.current[maps[e.code]]=false}}
+    const up=e=>{if(!actions.current.building&&maps[e.code]){e.preventDefault();inputs.current[maps[e.code]]=false}}
     const reset=()=>{inputs.current={...INPUT_DEFAULT};actions.current.onBlur?.()}
     const onVisibility=()=>{if(document.hidden)reset()}
     window.addEventListener('keydown',down,{passive:false});window.addEventListener('keyup',up,{passive:false});window.addEventListener('blur',reset)
@@ -105,14 +107,14 @@ function WeatherChip({hud}){
     {hud.weather==='RAIN'?<CloudRain size={11}/>:hud.weather==='SNOW'?<CloudSnow size={11}/>:hud.weather==='WINDY'?<Wind size={11}/>:night?<Moon size={11}/>:<SunIcon size={11}/>}
     <b data-testid="weather-label">{hud.weather||'CLEAR'}</b> {hud.worldTime||'08:00'}</span>
 }
-function ExploreBoard({hud,onMissions}){
+function ExploreBoard({hud,onMissions,onBuild}){
   const route=findMission(hud.mission?.id)
   const found=(hud.visited||[]).length,relics=(hud.collected||[]).length
   return <div className="gp-board ex-board" data-testid="explore-board">
     <div className="gp-cell"><small><Compass size={11}/> DISTRICTS</small><strong data-testid="explore-districts">{found}<span>/{ZONES.length}</span></strong><div className="gp-bar"><i style={{width:`${found/ZONES.length*100}%`}}/></div></div>
     <div className="gp-cell"><small><Shield size={11}/> RELICS</small><strong data-testid="explore-relics">{relics}<span>/{RELICS.length}</span></strong><div className="gp-bar"><i style={{width:`${relics/RELICS.length*100}%`}}/></div></div>
     <div className="gp-cell gp-time"><small><Clock3 size={11}/> {route?'GATE '+(hud.mission.gate+1)+' / '+route.gates.length:'EXPLORING'}</small><strong data-testid="race-time">{formatTime(route?hud.elapsed-(hud.mission.start??hud.elapsed):hud.elapsed)}</strong><em>{route?.name||hud.zoneName||'VOXEL WILDS'}</em></div>
-    <div className="gp-chips"><WeatherChip hud={hud}/><span><Coins size={11}/> {hud.coins||0}</span><span data-testid="bot-score"><Bot size={11}/> {hud.botsDefeated||0} KO</span><MissionButton hud={hud} onClick={onMissions}/></div>
+    <div className="gp-chips"><WeatherChip hud={hud}/><span><Coins size={11}/> {hud.coins||0}</span><span data-testid="bot-score"><Bot size={11}/> {hud.botsDefeated||0} KO</span><MissionButton hud={hud} onClick={onMissions}/><BuildButton onClick={onBuild}/></div>
   </div>
 }
 function RaceBoard({hud,practice,target,splits}){
@@ -309,7 +311,19 @@ function WorldApp({onHome,challenge}){
     toastTime.current=setTimeout(()=>setToast(null),event==='villager-chat'?4200:1250)
   },[])
   useEffect(()=>()=>{if(toastTime.current)clearTimeout(toastTime.current)},[])
-  useKeyboard(inputRef,{showMap,closeMap,start,restart,togglePause,toggleCamera,onBlur,openMap,startExplore,startRaceMode,talk,nextStation:cycleRadio})
+  const workshop=useWorkshop()
+  const building=phase==='building'
+  const enterWorkshop=()=>{
+    if(phase!=='exploring')return
+    inputRef.current={...INPUT_DEFAULT}
+    setToast(null)
+    setPhase('building')
+  }
+  const exitWorkshop=()=>{
+    inputRef.current={...INPUT_DEFAULT}
+    setPhase('exploring')
+  }
+  useKeyboard(inputRef,{building,showMap,closeMap,start,restart,togglePause,toggleCamera,onBlur,openMap,startExplore,startRaceMode,talk,nextStation:cycleRadio})
   useEffect(()=>{if(!loaded||phase!=='ready')return;if(new URLSearchParams(window.location.search).get('source')==='shortcut-explore')startExplore()},[loaded,phase,startExplore])
   useEffect(()=>{try{localStorage.setItem('anik-quality',quality)}catch{}},[quality])
   useEffect(()=>{try{localStorage.setItem('anik-difficulty',difficulty)}catch{}},[difficulty])
@@ -332,7 +346,7 @@ function WorldApp({onHome,challenge}){
   useEffect(()=>()=>{if(nowPlayingTime.current)clearTimeout(nowPlayingTime.current)},[])
   useEffect(()=>{sound.current.setMusicEnabled(music);try{localStorage.setItem('anik-music',music?'on':'off')}catch{}},[music])
   useEffect(()=>{sound.current.setMusicState(loaded,phase==='racing'||phase==='exploring'||phase==='countdown')},[loaded,phase])
-  useEffect(()=>{sound.current.setEngine(hud.speed||0,hud.boostTimer>0,engine&&(phase==='racing'||phase==='exploring'))},[hud.speed,hud.boostTimer,phase,engine])
+  useEffect(()=>{sound.current.setEngine(hud.speed||0,hud.boostTimer>0,engine&&(phase==='racing'||phase==='exploring'),phase==='exploring'&&!hud.inWater?hud.zoneName:null)},[hud.speed,hud.boostTimer,hud.inWater,hud.zoneName,phase,engine])
   useEffect(()=>()=>{if(chatTime.current)clearTimeout(chatTime.current);sound.current.dispose();announcer.current.setEnabled(false);chatter.current.setEnabled(false)},[])
   useEffect(()=>{chatter.current.setEnabled(chatVoice)},[chatVoice])
   useEffect(()=>{announcer.current.setEnabled(voice);try{localStorage.setItem('anik-voice',voice?'on':'off')}catch{}},[voice])
@@ -364,7 +378,8 @@ function WorldApp({onHome,challenge}){
   },[phase,resetToken])
   const isRacing=phase==='racing'||phase==='exploring',exploring=mode==='explore'
   return <div className={`app-shell ${exploring?'mode-explore':'gp-race'}`}>
-    <div className="world-layer"><RacingScene practice={practice&&mode==='race'} frontRow={frontRow} ghost={ghostOn?trace:null} onReady={setLoaded} phase={phase} mode={mode} warpRequest={warpRequest} inputRef={inputRef} setHud={setHud} hudCollected={hud.collected} mission={hud.mission} secrets={hud.secrets} resetToken={resetToken} difficulty={difficulty} talkRequest={talkRequest} weatherPreviewRequest={weatherPreviewRequest} quality={quality} budget={budget} cameraMode={cameraMode} onPhase={setPhase} onEvent={onWorldEvent}/></div>
+    <div className="world-layer"><RacingScene workshop={workshop} practice={practice&&mode==='race'} frontRow={frontRow} ghost={ghostOn?trace:null} onReady={setLoaded} phase={phase} mode={mode} warpRequest={warpRequest} inputRef={inputRef} setHud={setHud} hudCollected={hud.collected} mission={hud.mission} secrets={hud.secrets} resetToken={resetToken} difficulty={difficulty} talkRequest={talkRequest} weatherPreviewRequest={weatherPreviewRequest} quality={quality} budget={budget} cameraMode={cameraMode} onPhase={setPhase} onEvent={onWorldEvent}/></div>
+    {building?<WorkshopControls plot={workshop} onExit={exitWorkshop}/>:<>
     <div className="atmospheric-vignette"/>
     <header className="top-bar">
       <div className="brand-block">{onHome?<button className="home-button" onClick={onHome} aria-label="Back to home" data-testid="back-home"><ArrowLeft size={18}/><span>HOME</span></button>:null}<div className="brand-mark">A<span>▰</span></div><div className="brand-wordmark"><strong>ANIK<span> / </span>BLOCK RACERS</strong><small>BUILD THE SPEED.</small></div></div>
@@ -375,7 +390,7 @@ function WorldApp({onHome,challenge}){
       {hud.inWater&&<div className="water-hud" data-testid="water-status"><Waves size={15}/><strong>SUBMERGING {Math.round((hud.submersion||0)*100)}%</strong><span>RESCUE IN {Math.max(0,4.1-(hud.waterTimer||0)).toFixed(1)}s</span></div>}
       {!exploring&&<RaceBoard hud={hud} practice={practice} splits={challengeActive?challenge.splits:best?.splits} target={practice?(challengeActive?null:goal):challengeActive?challenge.time:ghostOn&&best?.ghost?best.fastest:null}/>}
       {!exploring&&<div className="gp-map-card"><RaceMinimap checkpoint={hud.checkpoint} x={hud.x} z={hud.z} yaw={hud.yaw} dots={hud.rivalDots}/></div>}
-      {exploring&&<ExploreBoard hud={hud} onMissions={()=>openMap('missions')}/>}
+      {exploring&&<ExploreBoard onBuild={enterWorkshop} hud={hud} onMissions={()=>openMap('missions')}/>}
       {exploring&&<button type="button" className="gp-map-card ex-map-card" disabled={phase==='countdown'} onClick={openMap} aria-label="Open the full world map" data-testid="explore-map-card"><ExploreMinimap mission={hud.mission} x={hud.x} z={hud.z} yaw={hud.yaw} visited={hud.visited} collected={hud.collected} dots={hud.rivalDots}/></button>}
       <div className="bottom-left"><div className="waypoint"><span className="waypoint-icon">{exploring?<Compass size={17}/>:<Activity size={17}/>}</span><div><small>{exploring?'NOW EXPLORING':'ACTIVE CIRCUIT'}</small><strong>{exploring?hud.zoneName||'VOXEL WILDS':<>VOXEL VALLEY <span>01</span></>}</strong></div></div><div className="control-strip"><div><kbd>W</kbd><span>GAS</span></div><div><kbd>A</kbd><kbd>D</kbd><span>STEER</span></div><div><kbd>S</kbd><span>BRAKE</span></div><div><kbd>SPACE</kbd><span>DRIFT</span></div></div></div>
       <div className="bottom-right"><div className="gear-display"><span>DRIVE MODE</span><strong>{hud.speed<-.5?'REV':hud.boostTimer>0?'TURBO':'SPORT'}</strong></div><Speedometer speed={hud.speed||0} boost={hud.boostTimer>0}/></div>
@@ -383,8 +398,9 @@ function WorldApp({onHome,challenge}){
       {practice&&!exploring&&isRacing&&<PracticeCoach hud={hud} skip={startRaceMode}/>}
       {(isRacing||phase==='countdown')&&<div className="mobile-controls" aria-label="Touch racing controls"><div className="mobile-steer"><TouchButton action="left" label="Steer left" inputRef={inputRef}><ArrowLeft/></TouchButton><TouchButton action="right" label="Steer right" inputRef={inputRef}><ArrowRight/></TouchButton></div><div className="mobile-pedals"><TouchButton action="drift" label="Drift while turning" inputRef={inputRef} variant="drift">DRIFT</TouchButton><TouchButton action="backward" label="Brake or reverse" inputRef={inputRef} variant="brake"><ArrowDown/></TouchButton><TouchButton action="forward" label="Accelerate" inputRef={inputRef} variant="gas"><ArrowUp/><small>GAS</small></TouchButton></div></div>}
     </main>
+    </>}
     {chat&&isRacing&&<div className="rival-chat" key={chat.key} role="status" data-testid="rival-chat" style={{'--rival':chat.color}}><b>{chat.name}</b><span>“{chat.text}”</span></div>}
-    {nowPlaying&&<div className="now-playing" key={nowPlaying.id} role="status" data-testid="now-playing"><Radio size={18}/><div><small>NOW PLAYING · {nowPlaying.genre}</small><strong>{nowPlaying.name}</strong></div></div>}
+    {!building&&nowPlaying&&<div className="now-playing" key={nowPlaying.id} role="status" data-testid="now-playing"><Radio size={18}/><div><small>NOW PLAYING · {nowPlaying.genre}</small><strong>{nowPlaying.name}</strong></div></div>}
     {toast&&isRacing&&<div className={`event-toast ${toast.color} ${toast.kind||''}`} key={toast.id}><strong>{toast.heading}</strong><small>{toast.small}</small></div>}
     {phase==='racing'&&hud.elapsed<.45&&<div className="countdown-overlay gp-go"><strong>GO!</strong></div>}
     {phase==='countdown'&&<div className="countdown-overlay"><small>{practice?'SOLO PRACTICE':frontRow?'FRONT ROW':'GET READY'}</small><strong>{countdownValue>0?countdownValue:'GO!'}</strong><span>{autoGas?'AUTO GAS · STEER TO RACE':mobile?'HOLD GAS TO ACCELERATE':'HOLD W TO ACCELERATE'}</span></div>}

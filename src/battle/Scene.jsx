@@ -1,3 +1,5 @@
+import {CourseGates,useCourseMap} from '../game/CourseDetails.jsx'
+import BlockSky from '../game/BlockSky.jsx'
 import {sendSnapshot,takeGuestInput} from '../studio/raceSync.js'
 import {drivingInput} from '../preferences.js'
 import {initialChatter,pickChatter} from '../game/chatter.js'
@@ -28,7 +30,7 @@ export function battleHud(state,viewerIndex=0){
 }
 function batchData(mesh,parts){
   const d=new THREE.Object3D(),c=new THREE.Color()
-  parts.forEach((p,i)=>{d.position.set(p.x,p.y,p.z);d.rotation.set(0,p.yaw||0,0);d.scale.set(p.w,p.h,p.d);d.updateMatrix();mesh.setMatrixAt(i,d.matrix);mesh.setColorAt(i,c.set(p.color))})
+  parts.forEach((p,i)=>{d.position.set(p.x,p.y,p.z);d.rotation.set(p.pitch||0,p.yaw||0,0,"YXZ");d.scale.set(p.w,p.h,p.d);d.updateMatrix();mesh.setMatrixAt(i,d.matrix);mesh.setColorAt(i,c.set(p.color))})
   mesh.instanceMatrix.needsUpdate=true;if(mesh.instanceColor)mesh.instanceColor.needsUpdate=true;mesh.computeBoundingSphere()
 }
 function roadGeometry(track){
@@ -41,23 +43,26 @@ function roadGeometry(track){
   const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(vertices,3));g.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));g.setIndex(indices);g.computeVertexNormals();return g
 }
 function RaceTrack({track}){
-  const edge=useRef()
+  const edge=useRef(),road=useCourseMap("pavers",3),stone=useCourseMap("stone")
   const resources=useMemo(()=>{
-    const g=roadGeometry(track),road=createPixelTexture(track.id==='frost'?'ice':'road',3,1),grass=createPixelTexture(['canyon','summit'].includes(track.id)?'sand':track.id==='frost'?'ice':'grass',80,80)
-    const canvas=document.createElement('canvas');canvas.width=512;canvas.height=128
-    const c=canvas.getContext('2d');c.fillStyle='#152c33';c.fillRect(0,0,512,128);c.fillStyle=track.color;c.font='bold 46px system-ui';c.textAlign='center';c.fillText('ANIK BLOCK RACERS',256,62);c.fillStyle='white';c.font='22px system-ui';c.fillText('START / FINISH',256,103)
-    const sign=new THREE.CanvasTexture(canvas);sign.colorSpace=THREE.SRGBColorSpace
-    return {g,road,grass,sign}
+    const g=roadGeometry(track)
+    const grass=createPixelTexture(['canyon','summit'].includes(track.id)?'sand':track.id==='frost'?'ice':'grass',165,165)
+    return {g,grass}
   },[track])
   const parts=useMemo(()=>{
     const list=[]
     for(let s=0;s<track.length;s+=3.8)for(const side of [-1,1]){
       const p=atDistance(track,s,side*(track.width/2+.1))
-      list.push({x:p.x,y:p.y+(p.y>1?.65:.2),z:p.z,w:.45,h:p.y>1?1.3:.4,d:3.6,yaw:p.yaw,color:LEVEL_ART[track.id]?.curbs[Math.floor(s/3.8)%LEVEL_ART[track.id].curbs.length] || (Math.floor(s/3.8)%2?track.color:'#f0f4dd')})
+      list.push({x:p.x,y:p.y+(p.y>1?.65:.2),z:p.z,w:.8,h:p.y>1?1.3:.4,d:3.72,yaw:p.yaw,pitch:Math.atan(p.grade),color:LEVEL_ART[track.id]?.curbs[Math.floor(s/3.8)%LEVEL_ART[track.id].curbs.length] || (Math.floor(s/3.8)%2?track.color:'#f0f4dd')})
     }
     for(let s=0;s<track.length;s+=22){
       const p=atDistance(track,s)
-      if(p.y>3)for(const side of [-1,1]){const q=atDistance(track,s,side*(track.width/2-1.5));list.push({x:q.x,y:q.y/2,z:q.z,w:1.4,h:q.y,d:1.4,color:'#59717b'})}
+      if(p.y>3)for(const side of [-1,1]){
+        const q=atDistance(track,s,side*(track.width/2-1.5))
+        const lower=nearestOnTrack(track,{x:q.x,z:q.z,y:0})
+        if(lower.distance<track.width/2+1.5 && q.y-lower.y>3)continue
+        list.push({x:q.x,y:q.y/2,z:q.z,w:1.6,h:q.y,d:1.6,color:'#59717b'})
+      }
     }
     if(track.id==='custom')for(let i=0;i<75;i++){
       const a=i*Math.PI*2/75,x=Math.cos(a)*(105+(i%4)*5),z=Math.sin(a)*(94+(i%3)*8),h=4+i%5
@@ -79,24 +84,27 @@ function RaceTrack({track}){
         list.push({x:p.x-p.dz*side*.55,y:p.y+.15,z:p.z+p.dx*side*.55,w:1.44,h:.10,d:gate?.65:.38,yaw:p.yaw-side*.57,color:gate?'#ffb000':'#fff268'})
       }
     })
-    const start=track.gates[0]
-    for(let x=-5;x<=5;x++)for(let z=-1;z<=1;z++)list.push({x:start.x-start.dz*x+start.dx*z,y:start.y+.055,z:start.z+start.dx*x+start.dz*z,w:.95,h:.015,d:.95,yaw:start.yaw,color:(x+z)%2?'#ffffff':'#1e3037'})
+    const start=track.gates[0], cols=Math.floor(track.width-1), tile=(track.width-1)/cols
+    for(let col=0;col<cols;col++)for(let z=-1;z<=1;z++){
+      const x=(col-(cols-1)/2)*tile
+      list.push({x:start.x-start.dz*x+start.dx*z,y:start.y+.068+z*start.grade,z:start.z+start.dx*x+start.dz*z,
+        w:tile,h:.02,d:1,yaw:start.yaw,pitch:Math.atan(start.grade),color:(col+z)%2?'#ffffff':'#162332'})
+    }
+    // Delineate the shoulders independently of the gold fast line.
+    for(let s=5;s<track.length-3;s+=6)for(const side of [-1,1]){
+      const p=atDistance(track,s,side*(track.width/2-1.45))
+      list.push({...p,y:p.y+.08,w:.32,h:.05,d:2.6,pitch:Math.atan(p.grade),color:'#ffffe5'})
+    }
     return list
   },[track])
-  useEffect(()=>{batchData(edge.current,parts)},[parts])
-  useEffect(()=>()=>{resources.g.dispose();resources.road.dispose();resources.grass.dispose();resources.sign.dispose()},[resources])
+  useLayoutEffect(()=>{batchData(edge.current,parts)},[parts])
+  useEffect(()=>()=>{resources.g.dispose();resources.grass.dispose()},[resources])
   return <group name={`BATTLE_TRACK_${track.id}`}>
     <mesh rotation={[-Math.PI/2,0,0]} position={[0,-.02,0]}><planeGeometry args={[450,450]}/><meshStandardMaterial map={resources.grass} color={LEVEL_ART[track.id]?.ground||track.ground} roughness={1}/></mesh>
-    <mesh geometry={resources.g} receiveShadow><meshStandardMaterial map={resources.road} color={LEVEL_ART[track.id]?.road||'#697578'} roughness={.9} side={THREE.DoubleSide}/></mesh>
-    <instancedMesh ref={edge} args={[null,null,parts.length]}><boxGeometry args={[1,1,1]}/><meshStandardMaterial roughness={1}/></instancedMesh>
-    {track.gates.map(g=><group key={g.index} position={[g.x,g.y,g.z]} rotation={[0,g.yaw,0]}>
-      {[-1,1].map(side=><group key={side} position={[side*(track.width/2+.7),0,0]}>
-        <mesh position={[0,2.2,0]}><boxGeometry args={[.22,4.4,.22]}/><meshStandardMaterial color="#e2efd5"/></mesh>
-        <mesh position={[side*-.5,3.75,0]}><boxGeometry args={[1,.7,.13]}/><meshBasicMaterial color={g.index===0?'#d4fa60':track.color}/></mesh>
-      </group>)}
-      {g.index===0&&<mesh position={[0,5,0]}><planeGeometry args={[12,3]}/><meshBasicMaterial map={resources.sign} side={THREE.DoubleSide}/></mesh>}
-    </group>)}
-    {track.repairs.map(p=><group key={p.id} position={[p.x,p.y+.07,p.z]} rotation={[0,p.yaw,0]}>
+    <mesh geometry={resources.g} receiveShadow><meshStandardMaterial map={road} color={LEVEL_ART[track.id]?.road||'#697578'} roughness={.9} side={THREE.DoubleSide}/></mesh>
+    <instancedMesh ref={edge} args={[null,null,parts.length]}><boxGeometry args={[1,1,1]}/><meshStandardMaterial map={stone} roughness={1}/></instancedMesh>
+    <CourseGates gates={track.gates} width={track.width} color={track.color}/>
+    {track.repairs.map(p=><group key={p.id} position={[p.x,p.y+.07,p.z]} rotation={[Math.atan(p.grade),p.yaw,0,"YXZ"]}>
       <mesh><boxGeometry args={[4,.04,4]}/><meshBasicMaterial color="#3b9c85"/></mesh>
       <mesh position={[0,.03,0]}><boxGeometry args={[2.6,.02,.6]}/><meshBasicMaterial color="#c7ffe4"/></mesh>
       <mesh position={[0,.03,0]}><boxGeometry args={[.6,.02,2.6]}/><meshBasicMaterial color="#c7ffe4"/></mesh>
@@ -153,30 +161,52 @@ function HazardVisuals({stateRef,reduced}){
 }
 // Rainbow ? boxes; a box the player took is hidden while it regrows.
 function ItemBoxes({engineRef}){
+  const glyph=useCourseMap("bonus")
   const ref=useRef(),scratch=useMemo(()=>({d:new THREE.Object3D(),c:new THREE.Color()}),[])
   useFrame(({clock})=>{
     const boxes=engineRef.current.state.itemBoxes||[],{d,c}=scratch,t=clock.elapsedTime
     if(!ref.current)return
     boxes.forEach((b,i)=>{
       const shown=b.cooldown<=0
-      d.position.set(b.x,b.y+1.15+Math.sin(t*3+i)*.15,b.z);d.rotation.set(.62,t*1.6+i,.62)
-      d.scale.setScalar(shown?1.15:0);d.updateMatrix();ref.current.setMatrixAt(i,d.matrix)
-      ref.current.setColorAt(i,c.setHSL((t*.25+i*.13)%1,.85,.55))
+      d.position.set(b.x,b.y+1.15+Math.sin(t*3+i)*.15,b.z);d.rotation.set(.12,t*1.6+i,.10)
+      d.scale.setScalar(shown?1.43:0);d.updateMatrix();ref.current.setMatrixAt(i,d.matrix)
+      ref.current.setColorAt(i,c.setHSL((t*.25+i*.13)%1,.98,.67))
     })
     ref.current.count=boxes.length;ref.current.instanceMatrix.needsUpdate=true;if(ref.current.instanceColor)ref.current.instanceColor.needsUpdate=true
   })
-  return <instancedMesh ref={ref} name="ARCADE_ITEM_BOXES" args={[null,null,32]} frustumCulled={false}><boxGeometry args={[1,1,1]}/><meshStandardMaterial roughness={.35} metalness={.15} emissive="#3a2a55" emissiveIntensity={.6} transparent opacity={.92}/></instancedMesh>
+  return <instancedMesh ref={ref} name="ARCADE_ITEM_BOXES" args={[null,null,32]} frustumCulled={false}><boxGeometry args={[1,1,1]}/><meshBasicMaterial map={glyph} toneMapped={false}/></instancedMesh>
 }
-function TurboPickups({engineRef}){
-  const refs=useRef([])
+function TurboPickups({engineRef,track}){
+  const turbo=useCourseMap('turbo'), blocks=useRef(), rings=useRef()
+  const transform=useMemo(()=>new THREE.Object3D(),[])
+  const surfaces=useMemo(()=>engineRef.current.state.powerups.map(p=>atDistance(track,p.s,p.lane)),[track,engineRef])
+  const count=surfaces.length
   useFrame(({clock})=>{
     const pads=engineRef.current.state.powerups
-    refs.current.forEach((g,i)=>{if(!g)return;const p=pads[i];g.visible=!!p&&p.cooldown<=0;if(g.visible){g.position.set(p.x,p.y+.95+Math.sin(clock.elapsedTime*3+i)*.22,p.z);g.rotation.y=clock.elapsedTime*1.7+i*.4}})
+    let visible=0
+    for(let i=0;i<pads.length;i++){
+      const p=pads[i]
+      if(p.cooldown>0)continue
+      transform.position.set(p.x,p.y+.95+Math.sin(clock.elapsedTime*3+i)*.18,p.z)
+      transform.rotation.set(0,clock.elapsedTime*1.7+i*.4,0)
+      transform.updateMatrix()
+      blocks.current.setMatrixAt(visible,transform.matrix)
+      transform.position.y=p.y+.14
+      transform.rotation.set(-Math.PI/2+Math.atan(surfaces[i].grade),surfaces[i].yaw,0,'YXZ')
+      transform.updateMatrix()
+      rings.current.setMatrixAt(visible++,transform.matrix)
+    }
+    blocks.current.count=rings.current.count=visible
+    blocks.current.instanceMatrix.needsUpdate=rings.current.instanceMatrix.needsUpdate=true
   })
-  return <group name="ARCADE_TURBO_PICKUPS">{engineRef.current.state.powerups.map((p,i)=><group key={p.id} ref={el=>{refs.current[i]=el}} position={[p.x,p.y+1,p.z]}>
-    <mesh rotation={[0,0,Math.PI/4]}><octahedronGeometry args={[.9,0]}/><meshBasicMaterial color="#3fe7ff" toneMapped={false}/></mesh>
-    <mesh rotation={[-Math.PI/2,0,0]} position={[0,-.84,0]}><ringGeometry args={[1.05,1.25,24]}/><meshBasicMaterial color="#f6ff79" side={THREE.DoubleSide} transparent opacity={.8}/></mesh>
-  </group>)}</group>
+  return <group name="ARCADE_TURBO_PICKUPS">
+    <instancedMesh ref={blocks} args={[null,null,count]} frustumCulled={false}>
+      <boxGeometry args={[1.25,1.25,1.25]}/><meshBasicMaterial map={turbo} toneMapped={false}/>
+    </instancedMesh>
+    <instancedMesh ref={rings} args={[null,null,count]} frustumCulled={false}>
+      <ringGeometry args={[1.05,1.25,8]}/><meshBasicMaterial color="#f6ff79" side={THREE.DoubleSide} transparent opacity={.8}/>
+    </instancedMesh>
+  </group>
 }
 function LoadedRace({engineRef,inputRef,phase,track,budget,cameraMode,reduced,onReady,onHud,onFinish,onChat,multiplayerRef,viewerIndex=0}){
   const {scene}=useGLTF(MODEL)
@@ -242,11 +272,11 @@ function LoadedRace({engineRef,inputRef,phase,track,budget,cameraMode,reduced,on
     // aim ahead of the kart so the road in front stays visible above the controls.
     const portrait=size.height>size.width,fov=portrait?70:56
     if(camera.fov!==fov){camera.fov=fov;camera.updateProjectionMatrix()}
-    const lead=portrait&&cameraMode!=='aerial'?7:0
+    const lead=cameraMode==='aerial'?0:portrait?7:4.5
     temp.target.set(player.x-Math.sin(player.yaw)*lead,(player.y||0)+1.3,player.z-Math.cos(player.yaw)*lead)
     if(phase==='lobby'){temp.desired.set(100,95,110);temp.target.set(0,1,0)}
     else if(cameraMode==='aerial')temp.desired.set(player.x,(player.y||0)+48,player.z+5)
-    else {const d=(portrait?13:9.5)+Math.abs(player.speed)*.06;temp.desired.set(player.x+Math.sin(player.yaw)*d,(player.y||0)+(portrait?8.5:6),player.z+Math.cos(player.yaw)*d)}
+    else {const d=(portrait?13:9.5)+Math.abs(player.speed)*.06;temp.desired.set(player.x+Math.sin(player.yaw)*d,(player.y||0)+(portrait?6.1:4.8),player.z+Math.cos(player.yaw)*d)}
     if(engine.snap){camera.position.copy(temp.desired);engine.snap=false}else camera.position.lerp(temp.desired,1-Math.exp(-7*dt))
     camera.up.set(0,1,0);camera.lookAt(temp.target)
     hudTime.current+=dt
@@ -254,10 +284,11 @@ function LoadedRace({engineRef,inputRef,phase,track,budget,cameraMode,reduced,on
     if(state.done&&!engine.sent){engine.sent=true;onFinish(state)}
   })
   return <>
+    <BlockSky theme={track.id} clockRef={weatherRef}/>
     <RaceTrack track={track}/>
     <FinishFlags track={track} reduced={reduced} active={phase==='racing'}/>
     <LevelScenery track={track} budget={budget}/>
-    <TurboPickups engineRef={engineRef}/>
+    <TurboPickups engineRef={engineRef} track={track}/>
     <ItemBoxes engineRef={engineRef}/>
     {models.map((m,i)=><group key={i}>
       <group ref={n=>{roots.current[i]=n}}>{i===viewerIndex?<KartKit model={m.model} racerRef={playerRef}/>:<primitive object={m.model} dispose={null}/>}</group>

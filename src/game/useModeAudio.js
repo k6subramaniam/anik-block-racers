@@ -40,7 +40,7 @@ export function useModeAudio({phase,countdown,speed,boosting,notice,chatter}){
   useEffect(()=>{
     const id=notice&&[notice.kind,notice.tick,notice.until].join('/')
     if(active&&id&&lastNotice.current!==id){
-      const name=sfxFor(notice.kind)||({crash:'bump',damage:'hit',repair:'chime','turbo-pickup':'boost',jump:'boost',knockout:'smash'})[notice.kind]
+      const name=sfxFor(notice.kind)||({crash:'bump',damage:'hit',repair:'chime',jump:'boost',knockout:'smash'})[notice.kind]
       if(name)music.play(name)
       if(pref.haptics&&['crash','knockout','smash','land'].includes(notice.kind))navigator.vibrate?.(25)
     }

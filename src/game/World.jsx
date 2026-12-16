@@ -1,3 +1,4 @@
+import SkyPlot from '../build/SkyPlot.jsx'
 import React, { useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import { useGLTF } from '@react-three/drei'
@@ -24,7 +25,8 @@ import VoxelVillagers from './VoxelVillagers.jsx'
 import {makeVillagers,advanceVillagers,nearbyVillager,talkToVillager} from './villagerAI.js'
 import {environmentAt} from './environment.js'
 import {SkyAndWeather,WaterWorld,WeatherParticles} from './WorldAtmosphere.jsx'
-import {VoxelLandscape,VoxelSky,voxelizeSceneMaterials} from './VoxelVisuals.jsx'
+import BlockSky from './BlockSky.jsx'
+import {VoxelLandscape,voxelizeSceneMaterials} from './VoxelVisuals.jsx'
 import {VOXEL_TREE_COLLIDERS} from './voxelStyle.js'
 import FrontierWorld from './FrontierWorld.jsx'
 import {buildObstacleIndex, nearbyObstacles} from './frontier.js'
@@ -162,7 +164,7 @@ function Racer({ practice, frontRow, ghost, lastCoinTick, battleRef, battleEnabl
     cameraTarget.current.set(fresh.x,1.1,fresh.z)
     if(mode==='race'){
       weatherClockRef.current=environmentAt(0)
-      camera.position.set(fresh.x+Math.sin(fresh.yaw)*8,5.85,fresh.z+Math.cos(fresh.yaw)*8)
+      camera.position.set(fresh.x+Math.sin(fresh.yaw)*8,5.1,fresh.z+Math.cos(fresh.yaw)*8)
     }
     nextCull.current=0
     lastWeather.current=weatherClockRef.current.kind
@@ -206,6 +208,7 @@ function Racer({ practice, frontRow, ghost, lastCoinTick, battleRef, battleEnabl
   },[talkRequest,mode,phase,villagerRef,setHud,onEvent,race])
 
   useFrame((_,rawDt) => {
+    if(phase==='building')return
     const frameDt=Math.min(Math.max(rawDt,0),.30)
     const smoothDt=Math.min(frameDt,.05)
     let next=race.current
@@ -344,13 +347,16 @@ function Racer({ practice, frontRow, ghost, lastCoinTick, battleRef, battleEnabl
       camera.up.set(0,0,-1)
     }else{
       const chaseLength=Math.max(8,8+Math.abs(next.speed)*.065)
-      const desired=target.clone().addScaledVector(front,-chaseLength).add(new THREE.Vector3(0,4.4,0))
+      const desired=target.clone().addScaledVector(front,-chaseLength).add(new THREE.Vector3(0,2.95,0))
       camera.position.lerp(desired,cameraLerp)
+      // Look into the next turn and leave room for the skyline above it.
+      target.addScaledVector(front,2.85)
+      target.y+=.46
       camera.up.set(0,1,0)
     }
     cameraTarget.current.lerp(target,1-Math.exp(-7*smoothDt))
     camera.lookAt(cameraTarget.current)
-    const desiredFov=cameraMode==='aerial'?48:getPreferences().reducedMotion?60:Math.min(68,54+Math.abs(next.speed)*.45)
+    const desiredFov=cameraMode==='aerial'?48:getPreferences().reducedMotion?60:Math.min(68,(camera.aspect<.85?60:54)+Math.abs(next.speed)*.45)
     if(Math.abs(camera.fov-desiredFov)>.12){camera.fov=THREE.MathUtils.lerp(camera.fov,desiredFov,cameraLerp);camera.updateProjectionMatrix()}
     elapsedHudRefresh.current+=frameDt
     if(elapsedHudRefresh.current>.105 || frameEvent){
@@ -413,6 +419,7 @@ function LoadedLevel(props){
     <primitive object={track} />
     <RaceCircuit coins={props.practice?PRACTICE_COINS:COINS} spent={props.mode==='race'?lastCoinTick:null} />
     <VoxelLandscape budget={props.budget} />
+    {props.mode==='explore'&&props.workshop&&(props.phase==='building'||props.cameraMode!=='aerial')&&<SkyPlot active={props.phase==='building'} plot={props.workshop}/>}
     <OpenWorldDecor />
     <FrontierWorld playerRef={playerRef} budget={props.budget}/>
     <WaterWorld clockRef={props.weatherClockRef} playerRef={playerRef} phase={props.phase} mode={props.mode}/>
@@ -440,7 +447,7 @@ export default function RacingScene(props){
     <color attach="background" args={['#adcee1']} />
     <fog attach="fog" args={['#adcee1',135,230]} />
     <SkyAndWeather clockRef={weatherClockRef} phase={props.phase} previewRequest={props.weatherPreviewRequest} budget={budget} onWeatherPreview={weatherPreviewHud}/>
-    <VoxelSky clockRef={weatherClockRef}/>
+    <BlockSky clockRef={weatherClockRef}/>
     <WeatherParticles clockRef={weatherClockRef} playerRef={environmentPlayerRef} phase={props.phase} budget={budget}/>
     <React.Suspense fallback={null}>
       <LoadedLevel {...props} weatherClockRef={weatherClockRef} environmentPlayerRef={environmentPlayerRef} />

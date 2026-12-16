@@ -85,6 +85,9 @@ export const START_POSE = Object.freeze(trackPoint(START_INDEX, GRID_LANES[3]))
 export const BOOST_PADS = Object.freeze([28,70,105,143].map((index, i) => ({ index, ...trackPoint(index, LANE_OFFSETS[[1,4,0,5][i]]) })))
 export const COINS = Object.freeze([12,21,34,42,57,64,81,93,116,123,133,151].map((index, i) => ({ index, ...trackPoint(index, LANE_OFFSETS[i % LANES]) })))
 
+// A short launch straight introduces the pickup before the first turn.
+export const PRACTICE_COINS = Object.freeze([{index:126,...trackPoint(126,GRID_LANES[3])}, ...COINS.slice(1)])
+
 export function crossedGate(previous, current, gate) {
   // Signed plane crossing rejects approaching backwards and grazing the gate.
   const previousAlong = (previous.x - gate.x)*gate.tx + (previous.z-gate.z)*gate.tz

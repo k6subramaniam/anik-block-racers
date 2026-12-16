@@ -3,6 +3,7 @@
  */
 import {TRACK,gateAt,nearestRoad} from '../game/track.js'
 import {SPAWN,SAFE_ROAD_HALF_WIDTH} from '../game/simulation.js'
+import {recoveryPose} from '../game/recovery.js'
 import {initialItems,stepItems} from './items.js'
 const cap=(n,a,b)=>Math.max(a,Math.min(b,n))
 export const BATTLE_LIMITS=Object.freeze({health:100,bombs:5,mines:4,dynamic:24,bursts:16})
@@ -74,7 +75,8 @@ export function stepBattle(previous,player,bots,dt,actions={},options={}){
  if(recovering){
   s.respawn=Math.max(0,previous.respawn-step);p={...p,x:before.x,z:before.z,yaw:before.yaw,speed:0}
   if(s.respawn===0){
-   p={...p,...s.lastSafe,speed:0,boostTimer:0};s.health=100;s.shield=3;s.stun=0;s.knockX=0;s.knockZ=0
+   s.lastSafe=recoveryPose(p,s.hazards,ns)
+   p={...p,...s.lastSafe,speed:0,boostTimer:0,driftCharge:0,slip:0};s.health=100;s.shield=3;s.stun=0;s.knockX=0;s.knockZ=0
    s.bombs=Math.max(1,s.bombs);s.mines=Math.max(1,s.mines)
    s.events.push({kind:'battle-respawn'})
   }
@@ -185,7 +187,5 @@ export function stepBattle(previous,player,bots,dt,actions={},options={}){
    s.bombs=Math.min(BATTLE_LIMITS.bombs,s.bombs+2);s.mines=Math.min(BATTLE_LIMITS.mines,s.mines+1);pad.cooldown=12;s.events.push({kind:'ammo'})
   }
  }
- // Safe recovery is a recent genuinely driven position, never a shortcut forward.
- if(!recovering&&s.health>0&&s.time%1<step&&s.stun===0&&!s.hazards.some(h=>available(h)&&Math.hypot(h.x-p.x,h.z-p.z)<9))s.lastSafe={x:p.x,z:p.z,yaw:p.yaw}
  return {battle:s,player:p,bots:ns}
 }

@@ -1,0 +1,51 @@
+.gp-race .intro-backdrop,.gp-race .dialog-backdrop:has(.gp-results,.gp-qualifying){overflow-y:auto;overscroll-behavior:contain;align-items:safe center;touch-action:pan-y}
+.gp-race .intro-panel{max-height:none;flex-shrink:0}
+.gp-race .intro-lower{display:none}
+.gp-race .intro-heading{font-size:clamp(48px,min(10vh,12vw),88px);margin:6px 0}
+.gp-race .map-details{margin:8px 0;padding:10px 0}
+.gp-race .intro-copy{margin-bottom:8px}
+.gp-race .gp-options{display:grid;grid-template-columns:1fr 1fr;gap:7px;margin:8px 0 10px}
+.gp-options button,.gp-coach button{border:1px solid #97d8ef66;border-radius:8px;color:#d3f4ff;background:#103443da;cursor:pointer;min-height:44px;font:800 12px system-ui;padding:6px 8px}
+.gp-options small{display:block;font-size:10px;font-weight:500;margin-top:2px}
+.gp-options button[aria-pressed=true]{background:#19474a;color:#9cffff;border-color:#9cffff}
+.gp-options button:disabled{opacity:.78;color:#c4d5da;background:#172024;cursor:default}
+.gp-race .gp-outcome{font:700 13px/1.35 system-ui;color:#a9eaff;margin:6px 0}
+.gp-race .gp-challenge{border-left:3px solid #89eaff;background:#102932cc;padding:7px 10px}
+.gp-race .gp-standings .gp-gap small{font-size:10px;color:#deb17c;margin-right:4px}
+.gp-race .gp-results .finish-actions,.gp-race .gp-qualifying .finish-actions{display:flex;flex-wrap:wrap;gap:6px}
+.gp-race .gp-results .finish-actions button,.gp-race .gp-qualifying .finish-actions button{flex:1 0 40%;min-height:42px;min-width:0;font-size:15px;padding:7px 10px}
+.gp-race .gp-results .gp-link{display:block;color:#dbf5f4;padding:6px;border:1px solid #a2e9f6;background:#0d1f2d;width:100%;user-select:text}
+.gp-race .gp-coach{position:absolute;bottom:18%;left:50%;transform:translateX(-50%);background:#0b1925ed;border:1px solid #b3eaff40;display:flex;align-items:center;gap:8px;padding:5px 6px 5px 14px;border-radius:10px;font:700 13px/1.3 system-ui;color:#e7f8ff;max-width:90vw;width:max-content;z-index:6}
+.gp-race .gp-coach button{pointer-events:auto;flex-shrink:0;min-height:44px}
+.gp-race .gp-coach button:focus-visible,.gp-race .gp-options button:focus-visible{outline:3px solid #aff247;outline-offset:1px}
+.gp-race .gp-wrong-way{background:#872f1f;color:white}
+.gp-race .gp-standings .gp-gap{white-space:nowrap}
+@media(max-width:650px){
+  .gp-race .gp-results .result-medal{display:none}
+  .gp-race .gp-results h1{font-size:44px}
+  .gp-race .gp-coach{bottom:25%;font-size:12px}
+  .gp-race .gp-results .finish-grid strong{font-size:17px}
+  .gp-race .gp-time em{letter-spacing:0}
+}
+@media(orientation:landscape) and (max-height:560px){
+  .gp-race .intro-backdrop{padding:8px max(24px,env(safe-area-inset-left)) 12px}
+  .gp-race .intro-panel{max-width:720px;width:100%;display:grid;grid-template-columns:1fr 1.2fr;gap:6px 18px;align-content:center;align-items:center}
+  .gp-race .intro-panel>*{grid-column:1;margin:0}
+  .gp-race .intro-panel .intro-home{justify-self:start}
+  .gp-race .intro-panel .intro-heading{font-size:clamp(43px,9vw,60px);white-space:nowrap}
+  .gp-race .intro-panel .gp-difficulty{grid-column:2;grid-row:1 / span 2}
+  .gp-race .intro-panel .gp-difficulty button{padding:7px;font-size:11px;min-height:44px}
+  .gp-race .intro-panel .battle-choice{grid-column:2;grid-row:3;min-height:44px}
+  .gp-race .intro-panel .gp-options{grid-column:2;grid-row:4}
+  .gp-race .intro-panel .intro-actions{grid-column:2;grid-row:5;display:grid;grid-template-columns:1fr 1fr}
+  .gp-race .intro-actions button{min-width:0!important;padding:7px;font-size:14px;min-height:44px}
+  .gp-race .intro-panel .intro-hint,.gp-race .intro-panel .intro-copy{display:none}
+  .gp-race .intro-panel .map-details{display:flex;justify-content:space-between;gap:4px;min-width:0;padding:6px 0}
+  .gp-race .intro-panel .map-details strong{font-size:12px}
+  .gp-race .intro-panel .map-details span{font-size:8px}
+  .gp-race .gp-coach{bottom:24%;font-size:11px;max-width:52%}
+  .gp-race .gp-results .result-medal{display:none}
+  .gp-race .gp-results h1{font-size:38px}
+  .gp-race .gp-results .gp-standings{grid-template-columns:1fr 1fr;margin:6px 0}
+  .gp-race .gp-results .gp-standings li{padding:3px 7px}
+}

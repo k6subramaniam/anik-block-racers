@@ -22,6 +22,8 @@ const turn=new THREE.Quaternion()
 const swingQuaternion=new THREE.Quaternion()
 const up=new THREE.Vector3(0,1,0)
 const axis=new THREE.Vector3(1,0,0)
+const waveAxis=new THREE.Vector3(0,0,1)
+const origin=new THREE.Vector3()
 const pos=new THREE.Vector3()
 const sc=new THREE.Vector3(1,1,1)
 const mapColor=(value)=>new THREE.Color(value)
@@ -60,14 +62,23 @@ export default function VoxelVillagers({villagerRef,playerRef,mode,phase}){
     for(const part of allocations){
       const mesh=batches.current[part.name];if(!mesh)continue
       actors.forEach((v,i)=>{
-        const far=mode!=='explore'||!player||Math.hypot(v.x-player.x,v.z-player.z)>66
+        const distance=player?Math.hypot(v.x-player.x,v.z-player.z):Infinity
+        const far=mode!=='explore'||distance>66
+        origin.set(v.x,0,v.z)
         const phaseShift=v.walking?Math.sin(v.walkCycle):0
         const bob=v.walking?Math.abs(Math.sin(v.walkCycle))*0.045:Math.sin(clock.elapsedTime*.8+i)*.014
         turn.setFromAxisAngle(up,v.yaw)
         for(let k=0;k<part.n;k++){
           const pose=piecePlacement(v,part.name,k,phaseShift,bob)
-          pos.set(pose.x,pose.y,pose.z).applyQuaternion(turn).add(new THREE.Vector3(v.x,0,v.z))
-          swingQuaternion.setFromAxisAngle(axis,pose.tilt)
+          const waving=part.name==='arm'&&k===1&&!v.walking&&distance<4.25
+          if(waving){
+            // Rotate around the shoulder instead of the middle of the arm.
+            pose.tilt=2.35+.42*Math.sin(v.walkCycle*11)
+            pose.x+=.4*Math.sin(pose.tilt)
+            pose.y+=.4*(1-Math.cos(pose.tilt))
+          }
+          pos.set(pose.x,pose.y,pose.z).applyQuaternion(turn).add(origin)
+          swingQuaternion.setFromAxisAngle(waving?waveAxis:axis,pose.tilt)
           tmp.position.copy(pos)
           tmp.quaternion.copy(turn).multiply(swingQuaternion)
           sc.setScalar(far ? 0.001 : 1)

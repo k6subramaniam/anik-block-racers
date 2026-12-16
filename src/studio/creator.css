@@ -1,0 +1,14 @@
+.creator-top{display:flex;gap:8px;margin:8px 0 12px;align-items:center}
+.creator-top select,.studio-board-select{min-width:0;flex:1;min-height:40px;border:1px solid #64848d;border-radius:6px;background:#102a34;color:#eff9fa;padding:8px;font:600 13px system-ui}
+.creator-top button{flex-shrink:0}
+.creator-error{margin:6px 0 12px;color:#ffd2b3;font:600 14px/1.4 system-ui}
+.studio-editor-map [role=button]:focus-visible {outline:none;stroke:#fff;stroke-width:2px}
+.studio-board-select{max-width:100%;display:block;width:100%;margin:8px 0 14px}
+.studio-editor-tools label,.studio-panel,.studio-panel select{min-width:0}
+.studio-scrub{display:block;touch-action:pan-y;accent-color:#dafa84;width:100%;height:38px;margin:0}
+.studio-replay .studio-replay-canvas{width:100%;max-width:91vh;height:auto;margin:auto}
+.creator-list>div{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr));gap:8px;max-height:200px;overflow:auto;padding:3px 0 12px}
+.creator-list button{display:flex;justify-content:flex-start;gap:10px;min-width:0;text-align:left}
+.creator-list svg{flex-shrink:0;width:56px;height:56px;background:#102a34;border-radius:6px}
+.creator-list span{overflow-wrap:anywhere}
+.creator-list small{display:block;margin-top:3px;text-transform:uppercase}

@@ -4,3 +4,93 @@
 @media(max-width:600px) and (orientation:portrait){.sd-top{gap:8px;height:62px;padding:10px}.sd-brand b{font-size:13px}.sd-challenge-label{display:none}.sd-top nav{gap:4px}.sd-top nav button{width:34px;height:34px}.sd-lobby-wrap{inset:62px 0 0;padding:14px;align-items:center;background:linear-gradient(0deg,#081720d9,transparent)}.sd-lobby{padding:23px 22px;width:100%}.sd-lobby h1{font-size:55px}.sd-lobby p{font-size:13px}.sd-lobby-bottom{gap:4px}.sd-lobby-bottom button{font-size:9px!important}.sd-scorebar{left:10px;right:10px;gap:6px;top:70px}.sd-stat{min-width:93px;padding:8px}.sd-stat strong{font-size:27px}.sd-stat span{font-size:7px}.sd-stat small,.sd-timer small{font-size:8px;letter-spacing:.8px}.sd-timer{padding:8px 12px}.sd-timer strong{font-size:33px}.sd-target{top:154px;left:10px}.sd-controls{padding:10px 10px max(16px,env(safe-area-inset-bottom));gap:6px}.sd-controls>div{gap:5px}.showdown .sd-pedal{width:46px;height:55px}.showdown .sd-pedal.gas{width:53px;height:70px}.showdown .sd-pedal.drift{width:43px;font-size:8px}.sd-speed{position:absolute;right:12px;bottom:106px;font-size:23px}.sd-panel{padding:19px 16px}.sd-result-actions{grid-template-columns:1fr}.sd-result-actions .sd-primary{min-height:46px}.sd-message{bottom:12px;font-size:11px}.sd-replay-strip{gap:8px;padding:12px}.sd-replay-strip strong{font-size:13px}.sd-replay-strip small{font-size:9px}.sd-return{top:10px;left:9px}}
 @media(max-height:360px) and (orientation:landscape){.sd-lobby{padding:11px 18px}.sd-lobby h1{font-size:36px;margin:6px 0}.sd-lobby .sd-hint{display:none}.sd-lobby p{font-size:11px}.sd-lobby-bottom{margin-top:6px}.sd-mode-tabs{margin-top:7px}.sd-lobby .sd-invite{font-size:10px}.sd-lobby .sd-invite small{font-size:8px}}
 @media(prefers-reduced-motion:reduce){.showdown button{transition:none}}
+
+/* Split the timer, combo and target into separate edges, leaving the approach visible. */
+.showdown .sd-countdown { pointer-events:none }
+.sd-mode-tabs button { white-space:nowrap; padding:4px }
+.sd-stat.sd-combo { display:flex; align-items:center; justify-content:space-between; gap:10px }
+.sd-combo>div:last-child { display:grid; gap:2px }
+.sd-combo b { font-size:18px; font-variant-numeric:tabular-nums }
+.sd-meter { position:relative; width:54px; height:54px }
+.sd-meter svg { width:100%; height:100%; display:block }
+.sd-meter strong { position:absolute; inset:0; display:grid; place-items:center; font-size:22px }
+.sd-guide {
+  display:grid; justify-items:end; gap:4px; position:absolute; z-index:8; top:183px;
+  right:max(20px,env(safe-area-inset-right)); pointer-events:none; font-size:12px;
+  font-weight:800; text-transform:uppercase; font-variant-numeric:tabular-nums;
+}
+.sd-guide span { display:flex; align-items:center; gap:6px; padding:5px 9px; background:#102a37ed; border-radius:6px }
+.sd-guide .sd-objective { color:#fff1bf; letter-spacing:.35px }
+.sd-guide .sd-arrow { color:#d6ff79; border:1px solid #ffffff38 }
+.sd-guide .sd-arrow[data-kind=Boss] { color:#ffab91 }
+.sd-guide .sd-arrow[data-kind=Gold] { color:#ffdf6f }
+.showdown .sd-event {
+  position:absolute; top:auto; bottom:32%; left:max(20px,env(safe-area-inset-left));
+  transform:none; text-align:left; background:#102a37e6; padding:6px 10px;
+  border-left:3px solid #c8fa58; border-radius:5px; text-shadow:none;
+}
+.sd-event strong { font-size:21px; line-height:1.1 }
+.sd-event span { font-size:14px; padding:0; background:none }
+.sd-wave-result { font-size:12px; font-weight:800; color:#ffe09a; margin:2px 0 6px }
+.sd-reward { font-weight:850; font-size:13px; color:#defba9 }
+.sd-next-goal b { color:white; margin-right:5px; font-size:11px; letter-spacing:.3px }
+.sd-panel .sd-next-goal { margin:10px 0 16px }
+@media (max-height:520px) and (orientation:landscape) {
+  .sd-guide { top:134px; right:max(14px,env(safe-area-inset-right)); font-size:10px }
+  .sd-meter { width:43px; height:43px }
+  .sd-meter strong { font-size:17px }
+  .sd-combo b { font-size:15px }
+  .showdown .sd-event { left:max(14px,env(safe-area-inset-left)); padding:5px 9px }
+  .sd-event strong { font-size:16px }
+  .sd-event span { font-size:12px }
+  .showdown .sd-countdown strong { font-size:clamp(62px,24vh,112px) }
+}
+@media (max-width:600px) and (orientation:portrait) {
+  .showdown .sd-mode-tabs button { font-size:10px; gap:4px }
+  .sd-guide { top:154px; right:10px; font-size:10px }
+  .sd-stat.sd-combo { padding:6px; gap:4px }
+  .sd-meter { width:36px; height:36px }
+  .sd-meter strong { font-size:15px }
+  .sd-combo b { font-size:14px }
+  .sd-scorebar .sd-score strong { font-size:clamp(17px,5.7vw,26px) }
+  .sd-scorebar .sd-score { display:grid; align-content:space-between }
+  .sd-scorebar .sd-stat { min-width:0 }
+  .sd-scorebar .sd-timer { padding:9px 8px }
+  .sd-scorebar .sd-timer strong { font-size:clamp(22px,7vw,33px) }
+  .sd-guide span { padding:5px 6px }
+  .showdown .sd-event { bottom:auto; top:218px; left:10px }
+  .sd-event strong { font-size:17px }
+  .sd-lobby { max-height:100%; overflow:auto; touch-action:pan-y }
+}
+@media (max-height:360px) and (orientation:landscape) {
+  .sd-target small { display:none }
+  .showdown .sd-event { bottom:auto; top:166px; padding:4px 6px }
+  .sd-event span { margin-left:7px }
+  .sd-event strong { display:inline; font-size:14px }
+  .sd-guide { gap:2px }
+  .sd-guide span { padding:3px 6px }
+}
+@media (max-width:350px) {
+  .showdown .sd-mode-tabs button svg,.sd-brand b { display:none }
+  .sd-stat .sd-meter { width:30px; height:30px }
+  .sd-meter strong { font-size:13px }
+  .sd-lobby { padding:17px }
+}
+/* Keep the centre line clear, particularly on short phone displays. */
+@media (orientation:landscape) and (min-width:520px) {
+  .showdown:is(.phase-countdown,.phase-running,.phase-paused) .sd-challenge-label { visibility:hidden }
+  .showdown:is(.phase-countdown,.phase-running) .sd-scorebar { z-index:31 }
+  .showdown:not(.phase-paused) .sd-timer { position:absolute; left:50%; top:-70px; transform:translateX(-50%); padding:5px 16px }
+  .sd-timer strong { font-size:38px }
+}
+@media (orientation:landscape) and (min-width:520px) and (max-height:520px) {
+  .showdown:not(.phase-paused) .sd-timer { top:-46px; padding:4px 11px }
+  .sd-timer strong { font-size:27px }
+}
+@media (max-width:600px) and (orientation:portrait) {
+  .sd-target { max-width:45vw }
+}
+@media (max-width:350px) {
+  .sd-target { font-size:9px; padding:5px 6px }
+  .sd-target small { font-size:8px }
+}

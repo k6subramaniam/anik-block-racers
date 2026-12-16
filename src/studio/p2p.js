@@ -12,15 +12,20 @@ export function sanitizeInput(input){
 }
 export function validRacePacket(data){
  if(!data||typeof data!=='object'||data.v!==P2P_PROTOCOL)return false
+ const hasRun=typeof data.runId==='string'&&data.runId.length>0&&data.runId.length<=110
+ if(data.runId!==undefined&&!hasRun)return false
+ if(data.type==='finish-ack')return hasRun&&Number.isInteger(data.tick)&&data.tick>=0
+ if(['pause','resume','rematch','resume-request'].includes(data.type))return hasRun
+ if(data.type==='hello')return typeof data.ready==='boolean'
  if(data.type==='input')return data.input&&typeof data.input==='object'
- if(data.type==='start')return typeof data.track==='string'&&data.track.length<=24&&Number.isInteger(data.laps)&&data.laps>=1&&data.laps<=10&&typeof data.weather==='string'&&data.weather.length<=20&&(!data.trackcode||data.trackcode.length<3000)
+ if(data.type==='start'||data.type==='setup')return typeof data.track==='string'&&data.track.length<=24&&Number.isInteger(data.laps)&&data.laps>=1&&data.laps<=10&&typeof data.weather==='string'&&data.weather.length<=20&&(!data.trackcode||typeof data.trackcode==='string'&&data.trackcode.length<3000)
  if(data.type==='state'){
   const s=data.state
-  return Number.isInteger(data.tick)&&data.tick>=0&&data.tick<1_000_000&&s&&Array.isArray(s.actors)&&s.actors.length===4&&
+  return Number.isInteger(data.tick)&&data.tick>=0&&data.tick<1_000_000&&!!s&&s.tick===data.tick&&Array.isArray(s.actors)&&s.actors.length===4&&
    s.actors.every(a=>a&&typeof a.id==='string'&&a.id.length<=24&&
      ['x','z','yaw','hp'].every(k=>Number.isFinite(a[k])&&Math.abs(a[k])<2000))&&
    Array.isArray(s.hazards)&&s.hazards.length<=40&&Array.isArray(s.powerups)&&s.powerups.length<=12&&
-   Array.isArray(s.explosions)&&s.explosions.length<=24&&s.stunts&&Array.isArray(s.stunts.props)&&s.stunts.props.length<=20
+   Array.isArray(s.explosions)&&s.explosions.length<=24&&!!s.stunts&&Array.isArray(s.stunts.props)&&s.stunts.props.length<=20
  }
  if(data.type==='ping')return true
  return false
@@ -66,7 +71,7 @@ export function createP2P(role,onMessage,onStatus){
    const text=JSON.stringify(message);if(text.length>P2P_MAX_MESSAGE)return false
    try{this.channel.send(text);return true}catch{return false}
   },
-  close(){this.closed=true;try{this.channel?.close()}catch{};try{peer.close()}catch{};onStatus('closed')},
+  close(){this.closed=true;this.connected=false;try{this.channel?.close()}catch{};try{peer.close()}catch{};onStatus('closed')},
   async offer(){if(role!=='host')throw new Error('Only the host creates invitations')
    bind(peer.createDataChannel('anik-race',{ordered:true}));await peer.setLocalDescription(await peer.createOffer());await waitForIce(peer)
    return encodeSignal(peer.localDescription)
@@ -91,6 +96,13 @@ export function createP2P(role,onMessage,onStatus){
   }
  }
  if(role==='guest')peer.ondatachannel=e=>bind(e.channel)
- peer.onconnectionstatechange=()=>{if(peer.connectionState==='failed'||peer.connectionState==='disconnected')onStatus(peer.connectionState)}
+ peer.onconnectionstatechange=()=>{
+  if(controller.closed)return
+  if(peer.connectionState==='failed'||peer.connectionState==='disconnected'){
+   controller.connected=false;onStatus(peer.connectionState)
+  }else if(peer.connectionState==='connected'&&!controller.connected&&controller.channel?.readyState==='open'){
+   controller.connected=true;onStatus('connected')
+  }
+ }
  return controller
 }

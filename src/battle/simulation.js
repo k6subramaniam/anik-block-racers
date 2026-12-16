@@ -2,6 +2,8 @@
  * A single deterministic 60Hz step drives the player, AI and every hazard.
  */
 import {battleTrack,atDistance,nearestOnTrack,crossedGate,segmentDistance} from './tracks.js'
+import {stepFastLine} from './fastLine.js'
+import {PACES,racingLine,applyDrift,restoreDirection} from './handling.js'
 import {raceWeather,normalizeLaps,normalizeWeather} from './weather.js'
 import {resolveVehicleContacts} from './collisions.js'
 import {garageModifiers} from '../studio/garage.js'
@@ -27,7 +29,11 @@ const decay=(x,dt)=>Math.max(0,(x||0)-dt)
 export function createBattle(trackId='blast',options={}){
   const track=battleTrack(trackId)
   const mods=garageModifiers(options.multiplayer?null:options.garage)
-  const actors=DRIVERS.map((d,i)=>({...d,topSpeed:i===0?mods.topSpeed:options.multiplayer&&i===1?27:d.topSpeed,engineFactor:i===0?mods.acceleration:1,gripFactor:i===0?mods.grip:1,armorMult:i===0?mods.armorMultiplier:1,maxHp:i===0?mods.maxHp:100,turboFactor:i===0?mods.turboDuration:1,color:i===0?mods.color:d.color,...atDistance(track,i*4,d.lane),speed:0,hp:i===0?mods.maxHp:100,shield:1.5,stun:0,contactStun:0,kickX:0,kickZ:0,slipX:0,slipZ:0,crashes:0,collisionDamage:0,
+  const difficulty=(!options.multiplayer&&Object.hasOwn(PACES,options.difficulty))?options.difficulty:'normal'
+  const assisted=!options.multiplayer&&options.assisted!==false
+  const actors=DRIVERS.map((d,i)=>({...d,topSpeed:i===0?mods.topSpeed:options.multiplayer&&i===1?27:d.topSpeed*PACES[difficulty],
+    assisted:i===0||options.multiplayer&&i===1?assisted:true,wrongWay:0,recoveries:0,recoveryNotice:0,wallHits:0,driftCharge:0,driftBoosts:0,driftNotice:0,
+    engineFactor:i===0?mods.acceleration:1,gripFactor:i===0?mods.grip:1,armorMult:i===0?mods.armorMultiplier:1,maxHp:i===0?mods.maxHp:100,turboFactor:i===0?mods.turboDuration:1,color:i===0?mods.color:d.color,...atDistance(track,i*4,d.lane),speed:0,hp:i===0?mods.maxHp:100,shield:1.5,stun:0,contactStun:0,kickX:0,kickZ:0,slipX:0,slipZ:0,crashes:0,collisionDamage:0,
     lap:1,nextGate:1,passed:0,safeS:i*4,respawn:0,knockouts:0,damageDealt:0,damageTaken:0,
     turbo:0,turboCount:0,bombCooldown:0,mineCooldown:0,repairCooldown:0,bombHeld:false,mineHeld:false,item:null,itemHeld:false,finished:false,finishTick:null}))
   const mines=[28,...[.22,.40,.56,.69,.89].map(f=>f*track.length)]
@@ -35,11 +41,12 @@ export function createBattle(trackId='blast',options={}){
   const hazards=mines.map((s,i)=>({...atDistance(track,s,i===0?0:i%2?2.7:-2.7),groundY:atDistance(track,s).y,id:`track-mine-${i}`,type:'mine',owner:null,y:atDistance(track,s).y+.2,arm:.7,fuse:-1,cooldown:0,persistent:true,life:Infinity}))
   for(const [i,f] of [.15,.33,.63,.82].entries())hazards.push({...atDistance(track,track.length*f,i%2?-4:4),id:`track-crate-${i}`,type:'crate',owner:null,groundY:atDistance(track,track.length*f).y,y:atDistance(track,track.length*f).y+.6,arm:0,fuse:-1,cooldown:0,persistent:true,life:Infinity})
   const weatherMode=normalizeWeather(options.weather)
-  return {trackId,stunts:createStuntWorld(trackId),remoteActive:!!options.multiplayer,laps:normalizeLaps(options.laps),weatherMode,weather:raceWeather(0,weatherMode,trackId),pairCooldowns:{},powerups:createPowerups(trackId),itemBoxes:createItemBoxes(track),itemRolls:0,tick:0,actors,hazards,explosions:[],events:[],nextId:0,done:false,finishOrder:[],totalBlasts:0}
+  return {trackId,assisted,difficulty,design:track.design,courseName:track.name,stunts:createStuntWorld(trackId),remoteActive:!!options.multiplayer,laps:normalizeLaps(options.laps),weatherMode,weather:raceWeather(0,weatherMode,trackId),pairCooldowns:{},powerups:createPowerups(trackId),itemBoxes:createItemBoxes(track),itemRolls:0,tick:0,actors,hazards,explosions:[],events:[],nextId:0,done:false,finishOrder:[],totalBlasts:0}
 }
 export function aiInput(actor,track,state){
   if(!alive(actor))return {}
-  const n=nearestOnTrack(track,actor),target=atDistance(track,n.s+8+Math.abs(actor.speed)*.23,actor.lane)
+  const n=nearestOnTrack(track,actor),line=racingLine(actor,track,state,n)
+  const target=atDistance(track,n.s+8+Math.abs(actor.speed)*.23,line)
   const desired=Math.atan2(-(target.x-actor.x),-(target.z-actor.z)),error=angle(desired-actor.yaw)
   const index=state.actors.findIndex(a=>a.id===actor.id)
   const nearby=state.actors.some(a=>a.id!==actor.id&&alive(a)&&Math.hypot(a.x-actor.x,a.z-actor.z)<25)
@@ -53,7 +60,7 @@ export function integrateActor(actor,input,track,dt=BATTLE_STEP,weather=raceWeat
   if(actor.finished)return {...a,speed:0}
   if(actor.respawn>0){
     a.respawn=decay(actor.respawn,dt)
-    if(a.respawn<=0)return {...a,...atDistance(track,actor.safeS,actor.lane),hp:a.maxHp||100,shield:2.5,stun:0,contactStun:0,kickX:0,kickZ:0,slipX:0,slipZ:0,speed:0,turbo:0}
+    if(a.respawn<=0)return {...a,...atDistance(track,actor.safeS,actor.lane),hp:a.maxHp||100,shield:2.5,stun:0,contactStun:0,kickX:0,kickZ:0,slipX:0,slipZ:0,speed:0,turbo:0,air:null,driftCharge:0,wrongWay:0}
     return {...a,speed:0}
   }
   const gas=a.stun>0||a.contactStun>0?0:Number(!!input.forward)-Number(!!input.backward)
@@ -78,11 +85,21 @@ export function integrateActor(actor,input,track,dt=BATTLE_STEP,weather=raceWeat
   if(n.distance>half){
     const edge=half-WALL_RECOVERY.inset
     x=n.x+(x-n.x)/n.distance*edge;z=n.z+(z-n.z)/n.distance*edge
-    // Glance off the barrier: turn along it, keep most momentum, and drop the sideways slide.
-    yaw=deflectAlongWall(yaw,n.dx,n.dz);speed=wallSpeed(speed);kickX*=.25;kickZ*=.25
+    // Assist guides novices. In standard, the driver still has to turn.
+    a.wallHits=(a.wallHits||0)+1
+    if(a.assisted===false){
+      yaw=deflectAlongWall(yaw,n.dx,n.dz,.18)
+      speed=wallSpeed(speed)*.6
+      a.turbo=0
+    }else{
+      yaw=deflectAlongWall(yaw,n.dx,n.dz)
+      speed=wallSpeed(speed)
+    }
+    kickX*=.25;kickZ*=.25
     slideX=-Math.sin(yaw)*speed;slideZ=-Math.cos(yaw)*speed
   }
-  const deck=nearestOnTrack(track,{x,z,y:a.y})
+  applyDrift(a,input,steer,along,n.distance>half,dt)
+  const deck=n.distance>half?nearestOnTrack(track,{x,z,y:a.y}):n
   return {...a,x,z,y:deck.y,s:deck.s,grade:deck.grade,pitch:Math.atan(deck.grade*along),yaw,speed,kickX,kickZ,slipX:slideX,slipZ:slideZ}
 }
 export function deployHazard(state,actor,type){
@@ -161,7 +178,9 @@ export function advanceHazards(state,oldActors,dt=BATTLE_STEP){
 export function advanceRaceProgress(actor,old,track,tick,laps=BATTLE_LAPS){
   if(!alive(actor)||old.respawn>0)return actor
   const gate=track.gates[actor.nextGate]
-  if(!crossedGate(gate,old,actor,track.width))return actor
+  // A stunt over a gate still counts on the deck the kart jumped from.
+  const contact=actor.air?.lift>0?{...actor,y:actor.y-actor.air.lift}:actor
+  if(!crossedGate(gate,old,contact,track.width))return actor
   const nextGate=(actor.nextGate+1)%8,lap=gate.index===0?actor.lap+1:actor.lap
   return {...actor,nextGate,lap,passed:actor.passed+1,safeS:gate.s+1.5,
     finished:lap>laps,finishTick:lap>laps?tick:null}
@@ -198,13 +217,18 @@ export function stepBattle(previous,input={},remoteInput=null){
   advanceHazards(state,previous.actors,dt)
   advanceStunts(state,previous,dt)
   state.actors=state.actors.map((a,i)=>{
-    if(alive(a)&&a.repairCooldown<=0&&a.hp<100&&track.repairs.some(p=>Math.hypot(a.x-p.x,a.z-p.z,(a.y||0)-p.y)<2.8)){
-      a={...a,hp:Math.min(100,a.hp+40),repairCooldown:8};state.events.push({kind:'repair',actor:a.id})
+    if(alive(a)&&a.repairCooldown<=0&&a.hp<(a.maxHp||100)&&track.repairs.some(p=>Math.hypot(a.x-p.x,a.z-p.z,(a.y||0)-p.y)<2.8)){
+      const amount=Math.min(40,(a.maxHp||100)-a.hp)
+      a={...a,hp:a.hp+amount,repairCooldown:8};state.events.push({kind:'repair',actor:a.id,amount})
     }
+    if(a.passed%8===7&&stepFastLine(a,previous.actors[i],track,state.tick)){
+      state.events.push({kind:'gold-line',actor:a.id})
+    }
+    if(a.driftBoosts>previous.actors[i].driftBoosts)state.events.push({kind:'drift-boost',actor:a.id})
     const next=advanceRaceProgress(a,previous.actors[i],track,state.tick,state.laps)
     if(next.finished&&!a.finished)state.finishOrder.push(next.id)
     if(next.lap>a.lap)state.events.push({kind:next.finished?'finished':'lap',actor:next.id})
-    return next
+    return restoreDirection(next,track,dt)
   })
   state.explosions=state.explosions.slice(-24)
   state.done=state.actors[0].finished&&(!state.remoteActive||state.actors[1].finished)

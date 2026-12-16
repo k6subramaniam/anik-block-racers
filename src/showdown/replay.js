@@ -5,7 +5,7 @@ export function snapshot(state){
   const p=state.player
   return {tick:state.ticks,score:state.score,combo:state.combo,
     player:{x:p.x,y:p.y,z:p.z,yaw:p.yaw,speed:p.speed,vy:p.vy,grounded:p.grounded,boostTimer:p.boostTimer},
-    bots:state.bots.map(n=>({id:n.id,x:n.x,z:n.z,yaw:n.yaw,health:n.health,respawn:n.respawn,burst:n.burst})),
+    bots:state.bots.map(n=>({id:n.id,x:n.x,z:n.z,yaw:n.yaw,health:n.health,maxHp:n.maxHp,boss:n.boss,gold:n.gold,respawn:n.respawn,burst:n.burst})),
   }
 }
 export function createReplay(){return {frames:[],moments:[],lastTick:-5}}
@@ -29,7 +29,7 @@ export function bestMoment(replay){
   let start=Math.max(first,center-180),end=Math.min(last,center+180)
   if(end-start<300)start=Math.max(first,end-360)
   if(end-start<300)end=Math.min(last,start+360)
-  return {start,end,label:focal?(focal.kind==='smash'?'BEST SMASH':focal.kind==='land'?'BIG AIR':'TAKEOFF'):'FINAL RUN',points:focal?.points||0}
+  return {start,end,label:focal?(focal.boss?'BOSS DEFEATED':focal.gold?'GOLD SMASH':focal.kind==='smash'?'BEST SMASH':focal.kind==='land'?'BIG AIR':'TAKEOFF'):'FINAL RUN',points:focal?.points||0}
 }
 const lerp=(a,b,t)=>a+(b-a)*t
 const angle=(a,b,t)=>a+Math.atan2(Math.sin(b-a),Math.cos(b-a))*t

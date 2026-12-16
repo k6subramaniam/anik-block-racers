@@ -1,3 +1,4 @@
+import {sanitizeProfile} from '../progress/profile.js'
 /** v4 Garage. Device-local progression; this is not an authoritative economy. */
 export const GARAGE_KEY='anik-racers-garage-v4'
 export const GARAGE_VERSION=4
@@ -9,19 +10,26 @@ export const KART_STYLES=Object.freeze([
   {id:'nebula',name:'NEBULA X',color:'#c58cff',price:400},
   {id:'gold',name:'GOLD COMET',color:'#f7d264',price:600},
 ])
-export const DEFAULT_GARAGE=Object.freeze({version:GARAGE_VERSION,credits:0,selected:'emerald',owned:['emerald'],upgrades:{engine:0,grip:0,armor:0,turbo:0},awarded:[],races:0,wins:0})
+export const DEFAULT_GARAGE=Object.freeze({version:GARAGE_VERSION,credits:0,selected:'emerald',owned:['emerald'],upgrades:{engine:0,grip:0,armor:0,turbo:0},awarded:[],races:0,wins:0,career:sanitizeProfile(null)})
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v))
 export function sanitizeGarage(input){
-  if(!input||input.version!==GARAGE_VERSION||typeof input!=='object')return {...DEFAULT_GARAGE,owned:['emerald'],upgrades:{...DEFAULT_GARAGE.upgrades},awarded:[]}
+  if(!input||input.version!==GARAGE_VERSION||typeof input!=='object')return {...DEFAULT_GARAGE,career:sanitizeProfile(null),owned:['emerald'],upgrades:{...DEFAULT_GARAGE.upgrades},awarded:[]}
   const owned=['emerald',...new Set((Array.isArray(input.owned)?input.owned:[]).filter(x=>KART_STYLES.some(s=>s.id===x)))].filter((s,i,a)=>a.indexOf(s)===i)
   const upgrades=Object.fromEntries(UPGRADE_TYPES.map(k=>[k,Number.isInteger(input.upgrades?.[k])?clamp(input.upgrades[k],0,3):0]))
-  return {version:4,credits:Number.isInteger(input.credits)?clamp(input.credits,0,999999):0,
+  const races=Number.isInteger(input.races)?clamp(input.races,0,99999):0
+  const wins=Number.isInteger(input.wins)?clamp(input.wins,0,races):0
+  // Older v4 saves counted only solo Battle results. Carry those totals
+  // forward without issuing fresh credits, XP or daily goal progress.
+  const career=sanitizeProfile(input.career??{stats:{battle:races,races,victories:wins}})
+  return {version:4,career,credits:Number.isInteger(input.credits)?clamp(input.credits,0,999999):0,
     selected:owned.includes(input.selected)?input.selected:'emerald',owned,upgrades,
     awarded:(Array.isArray(input.awarded)?input.awarded:[]).filter(x=>typeof x==='string'&&x.length<120).slice(-80),
-    races:Number.isInteger(input.races)?clamp(input.races,0,99999):0,wins:Number.isInteger(input.wins)?clamp(input.wins,0,99999):0}
+    races,wins}
 }
-export function readGarage(storage=typeof localStorage==='undefined'?null:localStorage){try{return sanitizeGarage(JSON.parse(storage?.getItem(GARAGE_KEY)||'null'))}catch{return sanitizeGarage(null)}}
-export function persistGarage(value,storage=typeof localStorage==='undefined'?null:localStorage){
+function deviceStore(){try{return globalThis.localStorage}catch{return null}}
+export function readGarage(storage=deviceStore()){try{return sanitizeGarage(JSON.parse(storage?.getItem(GARAGE_KEY)||'null'))}catch{return sanitizeGarage(null)}}
+export function persistGarage(value,storage=deviceStore()){
+  if(!storage)return false
   const valid=sanitizeGarage(value);try{storage?.setItem(GARAGE_KEY,JSON.stringify(valid));return true}catch{return false}
 }
 export function upgradeCost(kind,level){return UPGRADE_TYPES.includes(kind)&&Number.isInteger(level)&&level>=0&&level<3?[70,155,290][level]:null}
@@ -44,7 +52,7 @@ export function garageModifiers(raw){
     turboDuration:1+u.turbo*.15,styleId:style.id}
 }
 export function raceReward(rank,laps,stuntScore=0,win=false){
-  return Math.min(250,15+Math.min(10,laps)*5+Math.max(0,5-rank)*12+Math.min(90,Math.floor(stuntScore/250))+(win?25:0))
+  return Math.min(250,12+Math.min(10,laps)*14+Math.max(0,5-rank)*8+Math.min(75,Math.floor(stuntScore/200))+(win?15:0))
 }
 export function awardRace(raw,runId,rank,laps,stuntScore=0){
   const g=sanitizeGarage(raw)
@@ -52,4 +60,4 @@ export function awardRace(raw,runId,rank,laps,stuntScore=0){
   const reward=raceReward(rank,laps,stuntScore,rank===1)
   return {garage:{...g,credits:clamp(g.credits+reward,0,999999),races:g.races+1,wins:g.wins+(rank===1?1:0),awarded:[...g.awarded,runId].slice(-80)},earned:reward,duplicate:false}
 }
-export function upgradeSummary(g){const m=garageModifiers(g);return [`Max speed ${Math.round(m.topSpeed*3.6)} km/h`,`Armor ${m.maxHp}`,`Grip +${Math.round((m.grip-1)*100)}%`,`Turbo +${Math.round((m.turboDuration-1)*100)}%`]}
+export function upgradeSummary(g){const m=garageModifiers(g);return [`Max speed ${Math.round(m.topSpeed*3.6)} km/h`,`Grip +${Math.round((m.grip-1)*100)}%`,`Armor ${m.maxHp}`,`Turbo +${Math.round((m.turboDuration-1)*100)}%`]}

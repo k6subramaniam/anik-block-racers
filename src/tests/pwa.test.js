@@ -18,13 +18,13 @@ test('PWA launcher icons contain real PNG data',()=>{
 test('mobile controls, graphics chooser, offline registration, and visibility pause are wired',()=>{
  const app=readFileSync(join(projectRoot,'src/App.jsx'),'utf8'),world=readFileSync(join(projectRoot,'src/game/World.jsx'),'utf8'),worker=readFileSync(join(projectRoot,'scripts/generate-service-worker.mjs'),'utf8')
  for(const control of ['left','right','forward','backward','drift'])assert.ok(app.includes(`action="${control}"`))
- assert.match(app,/visibilitychange/);assert.match(app,/register\(`\$\{import\.meta\.env\.BASE_URL\}sw\.js`\)/);assert.match(app,/beforeinstallprompt/)
+ assert.match(app,/visibilitychange/);assert.match(readFileSync(join(projectRoot,'src/offline.js'),'utf8'),/register\(`\$\{import\.meta\.env\.BASE_URL\}sw\.js`\)/);assert.match(app,/beforeinstallprompt/)
  assert.match(world,/dpr=\{budget\.dpr\}/);assert.match(worker,/const MODEL =/);assert.match(worker,/PRECACHE/)
 })
 test('offline caching is scoped to ANIK and revised when build assets change',()=>{
  const workerSource=readFileSync(join(projectRoot,'scripts/generate-service-worker.mjs'),'utf8')
  assert.match(workerSource,/createHash\('sha256'\)/);assert.match(workerSource,/fingerprint\.update\(await readFile/)
- assert.match(workerSource,/key\.startsWith\(CACHE_PREFIX\)/);assert.match(workerSource,/url\.href !== MODEL/)
+ assert.match(workerSource,/key\.startsWith\(CACHE_PREFIX\)/);assert.match(workerSource,/url\.origin!==self\.location\.origin/);assert.match(workerSource,/paths.has\(MODEL\)/);assert.doesNotMatch(workerSource,/cloudfront/)
  assert.doesNotMatch(workerSource,/keys\.filter\(key => !\[SHELL, GAME_ASSETS\]/)
 })
 test('open world launcher shortcut starts exploration when 3D world is ready',()=>{

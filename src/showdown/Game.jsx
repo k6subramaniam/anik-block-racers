@@ -1,11 +1,17 @@
+import {useAdaptiveBudget} from '../game/adaptive.js'
 import React,{useCallback,useEffect,useMemo,useRef,useState} from 'react'
-import {ArrowLeft,ArrowRight,ArrowUp,ArrowDown,Play,Pause,RotateCcw,Share2,Download,Trophy,X,Camera,Settings2,Film,Flag,Calendar,Shuffle,Check} from 'lucide-react'
+import {ArrowLeft,ArrowRight,ArrowUp,ArrowDown,Play,Pause,RotateCcw,Share2,Download,Trophy,X,Camera,Settings2,Crown,Film,Flag,Calendar,Shuffle,Check} from 'lucide-react'
+import {useModeAudio} from '../game/useModeAudio.js'
+import {PlayerOptions,usePreferences} from '../PlayerOptions.jsx'
+import {awardProgress} from '../progress/career.js'
+import {isWaves, nextGoal, waveNames} from './waves.js'
+import {ComboMeter, NavigationCue, useComboChime} from './Combo.jsx'
 import ShowdownScene from './Scene.jsx'
-import {initialShowdown,makeArena,dailyChallenge,newChallenge,challengeTitle,makeChallengeUrl,resultFor} from './rules.js'
+import {initialShowdown,makeArena,dailyChallenge,newChallenge,waveChallenge,showdownWeather,challengeTitle,makeChallengeUrl,resultFor} from './rules.js'
 import {createReplay,recordReplay,bestMoment} from './replay.js'
 import {localScores,saveResult,statsConsent,setStatsConsent,trackEvent,localStats,clearScores} from './storage.js'
 import {shareChallenge,shareFile,makeScoreCard,beginClip,saveBlob} from './share.js'
-import {getRenderBudget,isCoarsePointer,safeStoredQuality} from '../game/mobile.js'
+import {safeStoredQuality} from '../game/mobile.js'
 
 const EMPTY={forward:false,backward:false,left:false,right:false,drift:false}
 function engineFor(code){
@@ -47,11 +53,7 @@ function Pedal({action,label,children,controls,className=''}){
   return <button className={`sd-pedal ${className}`} data-testid={`sd-touch-${action}`} aria-label={label}
     onPointerDown={begin} onPointerUp={end} onPointerCancel={end} onLostPointerCapture={end} onContextMenu={e=>e.preventDefault()}>{children}</button>
 }
-class SceneBoundary extends React.Component{
-  state={error:null}
-  static getDerivedStateFromError(error){return {error}}
-  render(){return this.state.error?<div className="sd-load-error" role="alert"><h2>The 3D arena could not load</h2><p>Check your connection and WebGL support, then try again. Your saved scores are unchanged.</p><button onClick={()=>location.reload()}>Reload game</button></div>:this.props.children}
-}
+
 export default function ShowdownGame({invitation,onExit}){
   const [code,setCode]=useState(invitation.code),[target,setTarget]=useState(invitation.target)
   const [ready,setReady]=useState(false),[phase,setPhase]=useState('lobby'),[countdown,setCountdown]=useState(3)
@@ -60,11 +62,15 @@ export default function ShowdownGame({invitation,onExit}){
   const [card,setCard]=useState(null),[clip,setClip]=useState(null),[camera,setCamera]=useState('chase')
   const [quality,setQuality]=useState(()=>{try{return safeStoredQuality(localStorage.getItem('anik-quality'))}catch{return 'auto'}})
   const [hud,setHud]=useState({remaining:60,score:0,combo:1,smashes:0,jumps:0,speed:0,weather:'CLEAR'})
+  const waves=isWaves(code)
+  const pref=usePreferences()
+  useModeAudio({phase,countdown,speed:hud.speed,boosting:hud.boosting,notice:hud.notice})
+  useComboChime(hud.notice)
   const engineRef=useRef(null);if(!engineRef.current)engineRef.current=engineFor(code)
   const phaseRef=useRef(phase);phaseRef.current=phase
   const inputRef=useRef({...EMPTY}),captureRef=useRef(null),messageTimer=useRef(null)
   const arena=useMemo(()=>makeArena(code),[code])
-  const budget=getRenderBudget(quality,{coarse:isCoarsePointer(),memory:navigator.deviceMemory,cores:navigator.hardwareConcurrency})
+  const budget=useAdaptiveBudget(quality,phase==='running')
   const notice=useCallback(copy=>{setMessage(copy);clearTimeout(messageTimer.current);messageTimer.current=setTimeout(()=>setMessage(''),6500)},[])
   const clearControls=useRef(()=>{})
   const stopReplay=useCallback(()=>{
@@ -84,12 +90,12 @@ export default function ShowdownGame({invitation,onExit}){
     else if(['replay','exporting'].includes(phaseRef.current))stopReplay()
   },[stopReplay])
   const start=useCallback(()=>{
-    if(!ready||!['lobby','results'].includes(phaseRef.current))return
+    if(!ready||board||settings||!['lobby','results'].includes(phaseRef.current))return
     clearControls.current();stopReplay();engineRef.current=engineFor(code)
     setResult(null);setCard(null);setClip(null);setMessage('');setManualLink('');setCountdown(3)
-    setHud({remaining:60,score:0,combo:1,smashes:0,jumps:0,speed:0,weather:'CLEAR'})
+    setHud({remaining:60,score:0,combo:1,smashes:0,jumps:0,speed:0,weather:showdownWeather(engineRef.current.arena,0).label,wave:engineRef.current.state.wave})
     setPhase('countdown');setSettings(false);setBoard(false)
-  },[ready,code,stopReplay])
+  },[ready,code,stopReplay,board,settings])
   const controls=useControls(inputRef,{start,pause,blur,camera:()=>setCamera(c=>c==='chase'?'aerial':'chase')})
   clearControls.current=controls.reset
   useEffect(()=>{trackEvent(invitation.invited?'challenge_open':'lobby_open',{code})},[])
@@ -101,12 +107,8 @@ export default function ShowdownGame({invitation,onExit}){
     },3000)]
     return()=>timers.forEach(clearTimeout)
   },[phase,code])
-  useEffect(()=>{if(phase!=='running')controls.reset()},[phase,controls.reset])
+  useEffect(()=>{if(phase!=='running'&&phase!=='countdown')controls.reset()},[phase,controls.reset])
   useEffect(()=>{try{localStorage.setItem('anik-quality',quality)}catch{}},[quality])
-  useEffect(()=>{
-    if(!import.meta.env.PROD||!('serviceWorker' in navigator))return
-    navigator.serviceWorker.register(`${import.meta.env.BASE_URL}sw.js`).catch(()=>{})
-  },[])
   useEffect(()=>{
     if(phase!=='running'||!navigator.wakeLock?.request)return
     let lock,closed=false
@@ -116,7 +118,8 @@ export default function ShowdownGame({invitation,onExit}){
   const finish=useCallback(state=>{
     const completed=resultFor(state),old=localScores(completed.code)[0]?.score??-1
     const saved=saveResult(completed,engineRef.current.runId)
-    setResult({...completed,saved:saved.saved,newBest:completed.score>old})
+    const reward=awardProgress({mode:'smash',id:engineRef.current.runId,smashes:completed.smashes,score:completed.score,combo:completed.bestCombo})
+    setResult({...completed,saved:saved.saved,newBest:completed.score>old,reward})
     trackEvent('challenge_complete',{code:completed.code,score:completed.score})
     setPhase('results');clearControls.current()
     if(!saved.saved)notice('Run completed. Scores could not be saved on this device.')
@@ -151,7 +154,7 @@ export default function ShowdownGame({invitation,onExit}){
   const changeChallenge=next=>{
     controls.reset();stopReplay();setCode(next);setTarget(null);setPhase('lobby');setResult(null);setClip(null);setCard(null);setMessage('');setManualLink('')
     engineRef.current=engineFor(next)
-    const url=new URL(location.href);url.search='';url.searchParams.set('challenge',next);history.replaceState({},'',url)
+    const url=new URL(location.href);url.search='';url.searchParams.set('challenge',next);history.replaceState(history.state,'',url)
   }
   const share=async()=>{
     if(!result)return
@@ -175,57 +178,69 @@ export default function ShowdownGame({invitation,onExit}){
     controls.reset();stopReplay();onExit()
   }
   const openPanel=name=>{
+    if(phaseRef.current==='countdown')return
     controls.reset();if(phaseRef.current==='running')setPhase('paused')
     if(name==='board')setBoard(true);else setSettings(true)
   }
   const scores=board?localScores(code):[],stats=board?localStats():null
   const replaying=phase==='replay'||phase==='exporting'
-  const event=hud.notice&&performance.now()-hud.notice.at<1400?hud.notice:null
-  const title=event?.kind==='smash'?'BOT SMASHED':event?.kind==='land'?'BIG AIR LANDED':event?.kind==='jump'?'SEND IT!':event?.kind==='boost'?'TURBO!':event?'DIRECT HIT':''
-  return <div className={`showdown phase-${phase}`} data-testid="showdown-game" data-arena-width={arena.bounds.maxX-arena.bounds.minX} data-bots={arena.bots.length}>
-    <div className="sd-world"><SceneBoundary><ShowdownScene engineRef={engineRef} inputRef={inputRef} phase={phase} arena={arena} budget={budget} onReady={setReady} onHud={setHud} onFinish={finish} onReplayEnd={replayEnd} cameraMode={camera}/></SceneBoundary></div>
+  const event=hud.notice&&performance.now()-hud.notice.at<1250?hud.notice:null
+  const title=event?.kind==='wave'?waveNames[event.wave-1].toUpperCase()
+    :event?.kind==='smash'?(event.boss?'BOSS DEFEATED':event.gold?'GOLD BOT':'BOT SMASHED')
+    :event?.kind==='land'?'BIG AIR LANDED':event?.kind==='jump'?'TAKEOFF':event?.kind==='boost'?'TURBO!':event?'DIRECT HIT':''
+  return <div className={`showdown phase-${phase}`} data-testid="showdown-game" data-phase={phase} data-wave={phase==='lobby'?0:hud.wave||0} data-arena-width={arena.bounds.maxX-arena.bounds.minX} data-bots={arena.bots.length}>
+    <div className="sd-world"><ShowdownScene engineRef={engineRef} inputRef={inputRef} phase={phase} arena={arena} budget={budget} onReady={setReady} onHud={setHud} onFinish={finish} onReplayEnd={replayEnd} cameraMode={camera}/></div>
     <header className="sd-top">
       <button className="sd-brand" onClick={leave} aria-label="Back to home" data-testid="back-home"><i className="brand-back" aria-hidden="true">‹</i><span>A</span><b>ANIK <small>BOT SMASH</small></b></button>
       <div className="sd-challenge-label">{challengeTitle(code)} · {arena.rulesVersion===1?'CLASSIC':'XL ARENA'}</div>
       <nav>
-        <button onClick={()=>openPanel('board')} aria-label="Local leaderboard" data-testid="sd-board"><Trophy/></button>
+        <button disabled={phase==='countdown'} onClick={()=>openPanel('board')} aria-label="Local leaderboard" data-testid="sd-board"><Trophy/></button>
         <button onClick={()=>setCamera(c=>c==='chase'?'aerial':'chase')} aria-label="Change camera"><Camera/></button>
-        <button onClick={()=>openPanel('settings')} aria-label="Showdown settings" data-testid="sd-settings"><Settings2/></button>
+        <button disabled={phase==='countdown'} onClick={()=>openPanel('settings')} aria-label="Showdown settings" data-testid="sd-settings"><Settings2/></button>
         <button onClick={pause} disabled={!['running','paused','replay','exporting'].includes(phase)} aria-label="Pause or resume challenge" data-testid="sd-pause">{phase==='paused'?<Play/>:<Pause/>}</button>
       </nav>
     </header>
     {['running','paused','countdown'].includes(phase)&&<>
       <div className="sd-scorebar">
-        <div className="sd-stat sd-score"><small>SCORE</small><strong data-testid="sd-score">{hud.score.toLocaleString()}</strong><span>{hud.smashes} BOTS SMASHED</span></div>
+        <div className="sd-stat sd-score"><small>SCORE</small><strong data-testid="sd-score">{hud.score.toLocaleString()}</strong><span>{hud.smashes} {hud.smashes===1?'BOT':'BOTS'} SMASHED</span></div>
         <div className={`sd-timer ${hud.remaining<10?'urgent':''}`}><small>TIME LEFT</small><strong data-testid="sd-time">{hud.remaining.toFixed(1)}</strong></div>
-        <div className="sd-stat sd-combo"><small>COMBO</small><strong data-testid="sd-combo">{hud.combo}×</strong><span>{hud.weather}</span></div>
+        <ComboMeter hud={hud}/>
       </div>
+      {phase==='running'&&<NavigationCue hud={hud}/>}
       {target!==null&&<div className="sd-target" data-testid="sd-target">FRIEND'S TARGET: {target.toLocaleString()} <small>Shared score · unverified</small></div>}
       {event&&phase==='running'&&<div className="sd-event" key={event.tick}><strong>{title}</strong>{event.points>0&&<span>+{event.points.toLocaleString()} · {event.combo}×</span>}</div>}
     </>}
-    {phase==='running'&&<div className="sd-controls">
+    {(phase==='countdown'||phase==='running')&&<div className="sd-controls">
       <div><Pedal action="left" label="Steer left" controls={controls}><ArrowLeft/></Pedal><Pedal action="right" label="Steer right" controls={controls}><ArrowRight/></Pedal></div>
       <span className="sd-speed">{Math.round(Math.abs(hud.speed||0)*3.6)}<small>KM/H</small></span>
       <div><Pedal action="drift" label="Drift" controls={controls} className="drift">DRIFT</Pedal><Pedal action="backward" label="Brake or reverse" controls={controls}><ArrowDown/></Pedal><Pedal action="forward" label="Accelerate" controls={controls} className="gas"><ArrowUp/><small>GAS</small></Pedal></div>
     </div>}
     {phase==='lobby'&&<div className="sd-lobby-wrap"><section className="sd-lobby">
-      <div className="sd-eyebrow"><span/> {arena.rulesVersion===1?'CLASSIC CHALLENGE · ORIGINAL ARENA':'BIGGER ARENA · 4× PLAYABLE AREA'}</div>
-      <h1>BOT SMASH<br/><em>SHOWDOWN.</em></h1>
-      <p>Ram {arena.bots.length} robots across a {arena.bounds.maxX-arena.bounds.minX} × {arena.bounds.maxZ-arena.bounds.minZ} metre arena. Hit {arena.ramps.length} ramps. Stack a 5× combo. Then dare a friend to beat your score.</p>
-      {invitation.invalid&&<p className="sd-warning">That challenge link is invalid. Today's daily arena is loaded instead.</p>}
+      <div className="sd-eyebrow"><span/> {waves?'THREE WAVES · 20 SECONDS EACH':arena.rulesVersion===1?'CLASSIC CHALLENGE · ORIGINAL ARENA':'XL ARENA · 16 ROBOTS · 6 RAMPS'}</div>
+      <h1>BOT SMASH<br/><em>{waves?'WAVES.':'SHOWDOWN.'}</em></h1>
+      <p>{waves?'Warm up, chase crowned gold bots for 500 points, then beat the 1,500-point boss with two fast hits or a full-speed turbo hit.':
+        'Smash a robot or land a jump every five seconds to build a 5× combo. Follow the arrow to your next target.'}</p>
+      {invitation.invalid&&code===invitation.code&&<p className="sd-warning">That challenge link is invalid. Today's daily arena is loaded instead.</p>}
       {target!==null&&<div className="sd-invite" data-testid="sd-invite"><b>BEAT {target.toLocaleString()} POINTS</b><small>Same arena seed. Shared score is not server verified.</small></div>}
-      <div className="sd-mode-tabs"><button className={/^sd[12]-d/.test(code)?'selected':''} onClick={()=>changeChallenge(dailyChallenge())} data-testid="sd-daily"><Calendar size={16}/> DAILY</button><button onClick={()=>changeChallenge(newChallenge(crypto.getRandomValues(new Uint32Array(1))[0]))} data-testid="sd-remix"><Shuffle size={16}/> NEW CHALLENGE</button></div>
+      <div className="sd-mode-tabs">
+        <button className={/^sd[12]-d/.test(code)?'selected':''} aria-pressed={/^sd[12]-d/.test(code)} onClick={()=>changeChallenge(dailyChallenge())} data-testid="sd-daily"><Calendar size={16}/> DAILY</button>
+        <button className={waves?'selected':''} aria-pressed={waves} onClick={()=>changeChallenge(waveChallenge())} data-testid="sd-waves"><Crown size={16}/> WAVES</button>
+        <button className={/^sd[12]-c/.test(code)?'selected':''} aria-pressed={/^sd[12]-c/.test(code)} onClick={()=>changeChallenge(newChallenge(crypto.getRandomValues(new Uint32Array(1))[0]))} data-testid="sd-remix"><Shuffle size={16}/> REMIX</button>
+      </div>
       <button className="sd-primary" onClick={start} disabled={!ready} data-testid="sd-start"><Play size={18} fill="currentColor"/>{ready?'PLAY · 60 SECONDS':'LOADING 3D ARENA…'}<span>↗</span></button>
       <div className="sd-lobby-bottom"><button onClick={leave} data-testid="all-modes"><Flag size={15}/> ALL GAME MODES</button><button onClick={()=>openPanel('board')}><Trophy size={15}/> MY HIGH SCORES</button></div>
       <small className="sd-hint">WASD / arrows to drive · Space to drift · Or use two-thumb controls. No sign-in.</small>
     </section></div>}
-    {phase==='countdown'&&<div className="sd-countdown"><span>MAKE IT COUNT</span><strong>{countdown}</strong><small>Hold GAS. Aim for the robot ahead.</small></div>}
+    {phase==='countdown'&&<div className="sd-countdown"><span>MAKE IT COUNT</span><strong>{countdown}</strong><small>{pref.autoGas?'Auto gas on. Aim for the robot ahead.':'Hold GAS or W. Aim for the robot ahead.'}</small></div>}
     {phase==='paused'&&!board&&!settings&&<div className="sd-overlay"><section className="sd-panel sd-pause-panel"><div className="sd-eyebrow">CLOCK FROZEN</div><h2>TAKE A BREATHER.</h2><p>Your score and remaining time are safe.</p><button className="sd-primary" onClick={pause} data-testid="sd-resume"><Play/> RESUME</button><button className="sd-secondary" onClick={()=>{trackEvent('challenge_abandon',{code});setPhase('lobby')}}>END RUN</button></section></div>}
     {phase==='results'&&result&&!board&&!settings&&<div className="sd-overlay"><section className="sd-panel sd-results" data-testid="sd-results">
-      <div className="sd-eyebrow">{result.newBest?'NEW DEVICE BEST':'60 SECONDS. ALL YOURS.'}</div><h2>THAT WAS <em>CHAOS.</em></h2>
+      <div className="sd-eyebrow">{result.newBest?'NEW DEVICE BEST':'60 SECONDS. ALL YOURS.'}</div><h2>{result.bossDefeated?'BOSS DEFEATED':result.bestCombo===5?'MAX COMBO':'ROUND COMPLETE'}</h2>
       <strong className="sd-result-score" data-testid="sd-result-score">{result.score.toLocaleString()}</strong>
-      {target!==null&&<p className="sd-comparison">{result.score>target?'YOU BEAT THE SHARED TARGET!':result.score===target?'YOU TIED THE SHARED TARGET.':`${(target-result.score).toLocaleString()} POINTS TO BEAT YOUR FRIEND.`}</p>}
+      {target!==null&&<p className="sd-comparison">{result.score>target?'YOU BEAT THE SHARED TARGET!':result.score===target?'YOU TIED THE SHARED TARGET.':`${(target-result.score+1).toLocaleString()} POINTS TO BEAT YOUR FRIEND.`}</p>}
       <div className="sd-result-stats"><span><b>{result.smashes}</b>BOTS</span><span><b>{result.bestCombo}×</b>BEST COMBO</span><span><b>{result.jumps}</b>JUMPS</span></div>
+      {waves&&<div className="sd-wave-result">{result.goldSmashes} GOLD BOTS · {result.bossDefeated?'BOSS DEFEATED':'BOSS ESCAPED'}</div>}
+      <div className="sd-reward" data-testid="sd-reward">{result.reward.saved?`+${result.reward.xp} XP · +${result.reward.credits} CREDITS · LEVEL ${result.reward.level}`:'Progress was unavailable on this device.'}</div>
+      <p className="sd-next-goal" data-testid="sd-next-goal"><b>NEXT RUN</b> {nextGoal(result)}</p>
       <div className="sd-result-actions">
         <button className="sd-primary" onClick={share} data-testid="sd-share"><Share2 size={17}/> CHALLENGE A FRIEND</button>
         <button className="sd-secondary" onClick={start} data-testid="sd-retry"><RotateCcw size={17}/> GO AGAIN</button>
@@ -251,7 +266,7 @@ export default function ShowdownGame({invitation,onExit}){
         <button onClick={()=>{if(confirm('Delete the Bot Smash scores saved on this device?')){clearScores();setBoard(false);notice('Local scores deleted.')}}}>Clear device scores</button>
       </details>
     </section></div>}
-    {settings&&<div className="sd-overlay"><section className="sd-panel" role="dialog" aria-modal="true" aria-labelledby="sd-settings-title"><div className="sd-panel-top"><h2 id="sd-settings-title">GALAXY SETTINGS</h2><button onClick={()=>setSettings(false)} aria-label="Close settings"><X/></button></div><p>Same driving rules in every graphics mode. Eco reduces GPU load; it does not change your score.</p><div className="sd-quality">{['auto','eco','balanced','high'].map(q=><button key={q} className={quality===q?'selected':''} onClick={()=>setQuality(q)}>{q.toUpperCase()}</button>)}</div><p>Current: {budget.label}. Daily challenges reset at 00:00 UTC. Weather is fixed by the shared seed, not your device clock.</p><p>Replays use stored movement from your run. Video export depends on browser support; a PNG score card and link are always offered.</p><button className="sd-primary" onClick={()=>setSettings(false)}>DONE <Check size={17}/></button></section></div>}
+    {settings&&<div className="sd-overlay"><section className="sd-panel" role="dialog" aria-modal="true" aria-labelledby="sd-settings-title"><div className="sd-panel-top"><h2 id="sd-settings-title">GALAXY SETTINGS</h2><button onClick={()=>setSettings(false)} aria-label="Close settings"><X/></button></div><PlayerOptions handling={false}/><p>Eco graphics reduce GPU load. All presets use the same scoring rules.</p><div className="sd-quality">{['auto','eco','balanced','high'].map(q=><button key={q} className={quality===q?'selected':''} onClick={()=>setQuality(q)}>{q.toUpperCase()}</button>)}</div><p>Current: {budget.label}. Daily challenges reset at 00:00 UTC. Weather is fixed by the shared seed, not your device clock.</p><p>Replays use stored movement from your run. Video export depends on browser support; a PNG score card and link are always offered.</p><button className="sd-primary" onClick={()=>setSettings(false)}>DONE <Check size={17}/></button></section></div>}
     {message&&<div className="sd-message" role="status">{message}</div>}
   </div>
 }

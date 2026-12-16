@@ -1,0 +1,18 @@
+.ar-cup{position:fixed;inset:0;overflow:auto;touch-action:pan-y;color:#f2faf8;font:15px/1.5 'DM Sans',sans-serif;background:linear-gradient(105deg,#07151a 12%,#07151ad9 60%,#07151a90),url('/art/keyart.webp') center/cover}
+.cup-head,.ar-cup main{width:min(1030px,94vw);margin:auto;display:flex;align-items:center;justify-content:space-between;gap:20px}
+.cup-head{padding:16px 0;font:bold 11px 'DM Sans';letter-spacing:1.5px}
+.ar-cup main{align-items:start;padding:5vh 0 3vh;display:grid;grid-template-columns:1fr 1fr;gap:5vw}
+.ar-cup aside,.cup-panel{background:#122b32ed;border-radius:15px;border:1px solid #bce2fa38;padding:24px}
+.ar-cup .cup-kicker,.ar-cup button{display:flex;align-items:center;gap:10px;font:bold 12px 'DM Sans';letter-spacing:1px;color:#c8fa58}
+.ar-cup button{border:1px solid #d9ffef42;border-radius:10px;background:#162e34ed;cursor:pointer;padding:10px 14px}
+.ar-cup h1,.ar-cup h2,.ar-cup h3{font:900 clamp(40px,6vw,74px)/.95 'Barlow Condensed',Impact,sans-serif;text-transform:uppercase;margin:14px 0 26px}
+.ar-cup h2{font-size:36px;margin-bottom:6px}.ar-cup h3{font-size:23px;margin:0 0 12px}.ar-cup p{margin:6px 0 14px;color:#c6dcdc}.ar-cup .cup-primary,.cup-select button{font:800 23px 'Barlow Condensed',Impact,sans-serif;text-transform:uppercase;margin:14px 0;min-height:58px;width:100%;justify-content:space-between;padding:14px 18px}
+.ar-cup button:hover{border-color:#c8fa58}.ar-cup .cup-primary,.cup-select button:first-child{background:#c8fa58;color:#132b33}
+.cup-select span{text-align:left;flex:1}.cup-select small{display:block;font:600 13px 'DM Sans',sans-serif;text-transform:none;letter-spacing:0}
+.ar-cup .cup-help,.ar-cup aside p{font-size:13px}.ar-cup .cup-reset{background:none;color:#cbdbdf;font:500 12px 'DM Sans';border:0;padding:0;text-decoration:underline}
+.ar-cup .cup-scores{padding:0;margin:0 0 20px}.cup-scores li,.cup-list div{display:grid;grid-template-columns:24px 1fr 1fr auto;gap:8px;padding:8px;border-bottom:1px solid #fff2;align-items:center;font-size:13px}
+.cup-scores li strong,.cup-podium div b{color:var(--team);font-weight:900}.cup-list div{grid-template-columns:20px 1fr auto;font-weight:700;font-size:12px}.cup-list .here,.ar-cup .cup-win,.cup-panel strong{color:#c8fa58}
+.cup-podium{display:flex;align-items:end;gap:5px;text-align:center}.cup-podium div{width:28%}.cup-podium span{display:grid;place-items:center;background:linear-gradient(#234b55,#162d37);height:var(--height);border-top:3px solid var(--team);font:900 36px 'Barlow Condensed',sans-serif}
+.cup-panel{margin:12px 0;padding:14px;text-transform:uppercase}.cup-panel p{margin:7px 0!important}
+@media(max-height:540px){.ar-cup main{padding-top:0}.cup-head{padding:8px 0}.ar-cup aside{padding:14px}.ar-cup h1{font-size:40px;margin:10px 0}.ar-cup h2{font-size:25px}.ar-cup p{font-size:13px}}
+@media(max-width:650px){.ar-cup main{grid-template-columns:1fr;padding:10px 0 25px}.ar-cup main,.cup-head{width:90vw}.ar-cup aside{padding:16px}}

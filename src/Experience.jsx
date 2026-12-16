@@ -5,6 +5,8 @@ import Home from './home/Home.jsx'
 import './showdown/styles.css'
 import './battle/styles.css'
 import './studio/studio.css'
+import {GameBoundary} from './GameBoundary.jsx'
+const Championship=React.lazy(()=>import('./cup/Championship.jsx'))
 const OriginalGame=React.lazy(()=>import('./App.jsx'))
 const ShowdownGame=React.lazy(()=>import('./showdown/Game.jsx'))
 const BattleGame=React.lazy(()=>import('./battle/Game.jsx'))
@@ -32,10 +34,11 @@ export default function Experience(){
     if(history.state?.view&&history.state.view!=='home'){history.back();return}
     history.replaceState({view:'home'},'',urlForView(location.href,'home'));setView('home');setVisit(v=>v+1)
   }
-  return <Suspense fallback={<div className="sd-boot">ANIK / BLOCK RACERS<br/><strong>LOADING YOUR GAME…</strong></div>}>
+  return <GameBoundary key={visit} onHome={goHome}><Suspense fallback={<div className="sd-boot">ANIK / BLOCK RACERS<br/><strong>LOADING YOUR GAME…</strong></div>}>
     {view==='home'?<Home onOpen={open}/>
+      :view==='cup'?<Championship onExit={goHome}/>
       :view==='battle'?<BattleGame key={visit} onExit={goHome}/>
       :view==='world'?<OriginalGame key={visit} onHome={goHome}/>
       :<ShowdownGame key={visit} invitation={invitation} onExit={goHome}/>}
-  </Suspense>
+  </Suspense></GameBoundary>
 }

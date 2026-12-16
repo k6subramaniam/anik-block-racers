@@ -10,8 +10,11 @@ export const POWERUP_COUNT=8
 export function createPowerups(trackId){
   const track=battleTrack(trackId)
   return Array.from({length:POWERUP_COUNT},(_,i)=>{
-    const fraction=(i+.62)/POWERUP_COUNT,position=atDistance(track,track.length*fraction,i%2?1.65:-1.65)
-    return {id:`turbo-${i}`,x:position.x,y:position.y,z:position.z,cooldown:0}
+    // Offset alternate crystals towards the outer racing lines to let
+    // players trade a tight corner for speed on the following straight.
+    const fraction=(i+.62)/POWERUP_COUNT,lane=i%2?track.width*.24:-1.65
+    const position=atDistance(track,track.length*fraction,lane)
+    return {id:`turbo-${i}`,x:position.x,y:position.y,z:position.z,s:position.s,lane,cooldown:0}
   })
 }
 export function activateTurbo(actor,seconds=TURBO_DURATION){

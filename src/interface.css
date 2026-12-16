@@ -1,0 +1,83 @@
+.ar-tools,.ar-extras,.ar-dialog-head,.ar-dialog-head h2{display:flex;align-items:center;gap:9px}
+.ar-tools .home-install{padding:9px;min-height:40px}
+.ar-cache,.ar-cache-small{font:700 11px 'DM Sans',sans-serif;color:#d6e9df;text-shadow:0 2px 4px #020a0b}
+.ar-cache-small{display:none}
+.ar-extras .home-invite{flex:1;align-self:stretch;gap:8px;min-width:0}
+.ar-extras .ar-enter-cup{background:#433322e8;border:1px solid #ffce7494;color:#ffe098}
+.ar-extras .home-invite small{color:#e4eee8}
+.ar-extras .home-invite b{font-size:13px;letter-spacing:.35px}
+.ar-tools .career-button{white-space:nowrap}
+@media(max-width:650px) and (orientation:portrait){
+ .home .home-top{padding:14px 14px 6px;flex-wrap:wrap;gap:6px}
+ .home-brand small{letter-spacing:1px}.home-brand{gap:6px}.home .home-main{padding:14px 14px 20px}
+ .ar-extras .home-invite{padding:11px 8px}.ar-extras .home-invite b{font-size:11px}
+ .ar-extras .home-invite small{font-size:10px}.ar-extras .home-invite svg:last-child{display:none}
+ .ar-cache{display:none}.ar-cache-small{display:block;margin:16px 0 8px}
+ .home .home-card{padding:10px;min-height:77px}.home-card .home-card-text b{font-size:20px}
+ .home .home-card-text em{letter-spacing:0;font-size:10px}
+ .home .home-card-text b i{letter-spacing:0;font-size:8px}
+ .home .home-hero h1{font-size:46px;margin-bottom:16px}
+}
+@media(max-height:540px) and (orientation:landscape){
+ .ar-extras .home-invite{margin:0;padding:9px}.ar-extras .home-invite b{font-size:12px}
+ .home .home-main{grid-template-columns:minmax(110px,.7fr) 2fr;gap:10px}
+ .home .home-card-text b{font-size:clamp(16px,2.2vw,21px);gap:4px}.home .home-card-text b i{letter-spacing:0}
+ .home .home-card-text em{letter-spacing:0}.home .home-card{gap:7px}.home .home-card-go{display:none}
+ .home .home-hero h1{font-size:clamp(35px,5.5vw,55px)}
+}
+@media(max-width:780px) and (orientation:landscape){
+ .home .home-main{padding:0 10px}.home .home-card-icon,.ar-extras .home-invite svg:last-child{display:none}
+ .ar-cache{display:none}.home .home-card{padding:7px}
+}
+.ar-dialog,.ar-failure section{color:#effbf8;border:1px solid #526c73;background:#10262e;border-radius:16px;width:min(520px,93vw);padding:20px;max-height:92dvh;overflow:auto;overscroll-behavior:contain;touch-action:pan-y}
+.ar-dialog::backdrop{background:#030c11cc}
+.ar-dialog-head{justify-content:space-between}.ar-dialog-head h2,.ar-failure h2{margin:0;font:900 28px 'Barlow Condensed',Impact,sans-serif}
+.ar-dialog-head button{color:white;background:#193840;padding:7px;display:grid;border-radius:7px}
+.ar-options{margin-top:12px;text-align:left}
+.ar-options h3{padding:0;margin:15px 0 9px;font:800 12px 'DM Sans',sans-serif;color:#d1e3e6;letter-spacing:1.2px;text-transform:uppercase}
+.ar-options>div{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+.ar-options>div>button,.ar-options>div>label{margin:0;display:flex;align-items:center;justify-content:space-between;width:100%;gap:4px;border:1px solid #97bdbe4d;background:#19353d;border-radius:8px;padding:9px 10px;min-height:44px;color:#fff;font:700 12px 'DM Sans',sans-serif;letter-spacing:0;text-align:left}
+.ar-options strong{font-size:10px;color:#a3b4b6}.ar-options button[aria-pressed=true] strong{color:#c8fa58}
+.ar-options label select{width:65%;background:#122829;color:#e6ffae;border:0;padding:3px;font-size:11px}
+.ar-options p{font-size:12px!important;line-height:1.4;color:#b5cece;margin:10px 0}
+.ar-dialog .ar-done,.ar-failure button{padding:12px;border-radius:8px;background:#c8fa58;color:#13252e;margin-top:16px;width:100%;font:900 18px 'Barlow Condensed',Impact,sans-serif}
+.ar-failure{display:grid;place-items:center;position:fixed;inset:0;background:linear-gradient(#05121abb,#05121aaa),url('/art/keyart.webp') center/cover}
+.ar-failure button{width:46%;margin-right:4%}.ar-failure button+button{background:#30464e;color:#fff}
+@media(max-width:425px){.ar-options>div>button,.ar-options>div>label{font-size:11px;padding:7px}.ar-options>div>label{grid-column:1/-1}}
+html.ar-reducedMotion *,html.ar-reducedMotion *::before,html.ar-reducedMotion *::after{animation-duration:0s!important;transition-duration:0s!important;scroll-behavior:auto!important}
+html:not(.ar-captions) :is(.br-chat,.rival-chat){display:none}
+html.ar-mirror :is(.mobile-controls,.br-controls,.sd-controls){flex-direction:row-reverse}
+html.ar-mirror :is(.mobile-pedals,.br-controls>div:last-child,.sd-controls>div:last-child){flex-direction:row-reverse}
+html.ar-raised :is(.mobile-controls,.br-controls,.sd-controls,.br-deploy,.battle-weapons){translate:0 -16px}
+@media(min-width:370px) and (min-height:375px){
+ html.ar-large :is(.mobile-controls,.br-controls,.sd-controls)>div:first-child{scale:1.08;transform-origin:bottom left}
+ html.ar-large :is(.mobile-controls,.br-controls,.sd-controls)>div:last-child{scale:1.08;transform-origin:bottom right}
+ html.ar-large.ar-mirror :is(.mobile-controls,.br-controls,.sd-controls)>div:first-child{transform-origin:bottom right}
+ html.ar-large.ar-mirror :is(.mobile-controls,.br-controls,.sd-controls)>div:last-child{transform-origin:bottom left}
+}
+@media(pointer:coarse){
+ .br-deploy button small,.battle-weapons button small{display:none!important}
+ .battle-weapons button:not(.item-slot){min-width:70px!important}
+ .battle-weapons .item-slot{min-width:84px!important}
+ .battle-weapons button span{font-size:11px!important}
+ html.ar-mirror .battle-weapons,html.ar-mirror .br-deploy{right:auto;left:12px}
+}
+#root :is(.rival-chat,.br-chat,.battle-notice,.br-event,.event-toast:not(.villager-chat)){
+  top:95px;left:50%;transform:translateX(-50%);border-radius:9px;max-width:36vw;min-width:0;padding:6px 12px;width:max-content;text-align:center;font-size:15px;pointer-events:none;line-height:1.14
+}
+#root .event-toast:not(.villager-chat) strong{font-size:20px}
+#root:has(.battle-notice) :is(.event-toast:not(.villager-chat),.rival-chat),#root:has(.event-toast,.br-event) :is(.rival-chat,.br-chat){display:none}
+@media(max-height:540px) and (orientation:landscape){
+ #root :is(.rival-chat,.br-chat,.battle-notice,.br-event,.event-toast:not(.villager-chat)){top:52px;font-size:13px;padding:5px 8px;max-width:31vw}
+ #root :is(.rival-chat,.br-chat) span{font-size:13px}
+ #root .event-toast:not(.villager-chat) strong{font-size:16px}
+ #root .event-toast:not(.villager-chat) small{display:none}
+ .battle-game .br-lobby .br-eyebrow,.battle-game .br-lobby h1+p{display:none}
+ .battle-game .br-lobby h1{font-size:23px;margin:0 0 4px}
+ .battle-game .br-lobby h1 br{display:none}
+}
+@media(max-width:650px) and (orientation:portrait){
+ #root :is(.rival-chat,.br-chat,.battle-notice,.br-event,.event-toast:not(.villager-chat)){max-width:82vw;top:calc(250px + env(safe-area-inset-top));font-size:13px}
+ #root :is(.br-chat,.br-event){top:163px}
+ #root .event-toast:not(.villager-chat) strong{font-size:18px}
+}

@@ -117,17 +117,20 @@ function BoostPad({pad}) {
   </group>
 }
 
-function Coins() {
+function Coins({spent,coins}) {
   const ref = useRef(), m = useMemo(() => new THREE.Object3D(), [])
   useFrame(({clock}) => {
     if (!ref.current) return
     const t = clock.elapsedTime
-    COINS.forEach((c, i) => {
+    let count=0
+    coins.forEach((c,i) => {
+      if(spent.current.has(c.index)) return
       m.position.set(c.x, .95 + Math.sin(t * 2.2 + i) * .12, c.z)
       m.rotation.set(0, t * 1.8 + i, 0)
       m.updateMatrix()
-      ref.current.setMatrixAt(i, m.matrix)
+      ref.current.setMatrixAt(count++, m.matrix)
     })
+    ref.current.count=count
     ref.current.instanceMatrix.needsUpdate = true
   })
   return <instancedMesh ref={ref} args={[null, null, COINS.length]} frustumCulled={false}>
@@ -135,7 +138,7 @@ function Coins() {
   </instancedMesh>
 }
 
-export default function RaceCircuit() {
+export default function RaceCircuit({spent,coins=COINS}) {
   const {road, edges, dashes} = useStrips()
   return <group name="GRAND_CIRCUIT">
     <mesh geometry={road} receiveShadow><meshStandardMaterial color="#454950" roughness={.93}/></mesh>
@@ -146,6 +149,6 @@ export default function RaceCircuit() {
     <Checkpoint index={CHECKPOINT_1_INDEX} color="#74edff"/>
     <Checkpoint index={CHECKPOINT_2_INDEX} color="#ffb357"/>
     {BOOST_PADS.map(pad => <BoostPad key={pad.index} pad={pad}/>)}
-    <Coins/>
+    {spent&&<Coins spent={spent} coins={coins}/>}
   </group>
 }

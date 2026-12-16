@@ -1,0 +1,51 @@
+.world-map-panel.journey-panel{touch-action:pan-y}
+.journey-tabs{display:flex;gap:6px;padding-top:10px}
+.journey-tabs button,.journey-reset button,.reset-link,.mission-status{border:1px solid #a3bdb848;background:#142927;border-radius:7px;color:#c4d5d3;padding:8px 12px;font:800 11px 'DM Sans',sans-serif;letter-spacing:.4px;text-transform:uppercase}
+.journey-tabs button{flex:1;min-height:39px}
+.journey-tabs button[aria-pressed=true],.mission-status:hover{background:#bef765;color:#153125}
+.journey-panel .map-destinations{min-width:0;max-height:min(400px,calc(100dvh - 252px));overflow:auto;overscroll-behavior:contain;touch-action:pan-y;padding:3px;scrollbar-width:thin;scrollbar-color:#97b8ac #153234}
+.journey-panel .map-destinations>*{flex-shrink:0}
+.journey-panel .map-guide{font-size:12px;line-height:1.35}
+.journey-panel .map-destinations h3{margin:7px 0 3px;text-transform:uppercase;color:#d3f7cc;font:800 15px 'Barlow Condensed',sans-serif;letter-spacing:1px}
+.journey-panel .journey-route b{text-transform:uppercase}
+.journey-panel .journey-route small,.journey-hint small{display:block;font:500 11px/1.3 'DM Sans',sans-serif;color:#cbdbdb}
+.journey-route em,.journey-hint strong,.journey-panel .journey-warning{font:700 11px/1.4 'DM Sans',sans-serif;color:#ffda81}
+.journey-route .map-place-icon{color:#b4f867;font:800 17px 'Barlow Condensed',sans-serif}
+.journey-medal{text-transform:uppercase;text-align:right;line-height:1.45}
+.journey-medal.gold{color:#ffdb61}
+.journey-medal.silver{color:#c5edff}
+.journey-medal.bronze{color:#ffb279}
+.journey-hint{background:#ffffff0d;border-radius:7px;padding:8px 10px;font-size:12px}
+.journey-hint strong{float:right}
+.friend-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;color:#c2d2ca}
+.friend-grid span{display:flex;align-items:center;justify-content:center;padding:6px 0;border-radius:6px;border:1px solid #c4dbcd27;gap:3px;font-size:10px;font-weight:800}
+.friend-grid .met{color:#c2ff79;background:#a7f0601c}
+.journey-reset{font-size:12px}
+.journey-reset button{margin-right:5px}
+.reset-link{margin-top:4px}
+.journey-reset button+button,.reset-link{color:#ffbb98}
+.ex-board .gp-chips .mission-status{pointer-events:auto;padding:4px 8px;display:flex;gap:4px;align-items:center;color:#d4ff94;font-size:10px;background:#142923f0;border-color:#83b356;min-height:26px}
+.ex-board .gp-chips .mission-status:hover{color:#fff;background:#28452d}
+.ex-board .gp-chips{flex-wrap:wrap}
+.ex-target i{font-size:15px;font-weight:900;line-height:1}
+@media (max-height:500px){
+  .journey-panel .map-destinations{max-height:max(155px,calc(100dvh - 183px))}
+  .journey-tabs{padding-top:5px}
+  .journey-tabs button{min-height:34px;padding:5px}
+  .journey-panel .map-place{min-height:38px}
+  .journey-panel .map-guide{font-size:11px}
+  .journey-panel .map-graphic>svg{max-height:max(116px,calc(100dvh - 220px))}
+}
+@media(max-width:650px){
+  .journey-tabs button{padding:6px 2px;font-size:10px}
+  .journey-panel .map-graphic{display:none}
+  .journey-panel .map-layout{grid-template-columns:1fr}
+  .journey-panel .map-destinations{max-height:max(165px,calc(100dvh - 225px))}
+  .ex-board.gp-board .gp-cell{padding:5px;min-width:54px}
+  .ex-board.gp-board .gp-cell small{font-size:8px;letter-spacing:.4px}
+  .ex-board.gp-board .gp-time{min-width:72px}
+  .ex-board.gp-board .gp-time em{max-width:78px}
+  .ex-board.gp-board .gp-time strong{font-size:17px}
+  .ex-board.gp-board .gp-chips{max-width:215px;gap:3px}
+  .ex-board.gp-board .gp-chips span{padding:3px 4px;font-size:9px}
+}
